@@ -189,7 +189,8 @@ function telaEtiquetas(r) {
     </div>
     <div class="cab-colunas"><span>Ordem: pague-se primeiro</span><span>Etiquetado</span><span>Disponível</span></div>
     ${grupos}
-    <a class="btn fantasma largo" href="#/recalibrar">Recalibrar orçamento</a>`;
+    <a class="btn fantasma largo" href="#/recalibrar">Recalibrar orçamento</a>
+    ${Object.keys(s.orcamento[mes] || {}).length ? `<button class="btn fantasma largo" data-acao="refazer-etiquetagem">Refazer a etiquetagem de ${nomeMes(mes)}</button>` : ''}`;
 }
 
 // ---------- editar etiqueta ----------
@@ -676,6 +677,12 @@ const acoes = {
       ${sobra > 0 ? `<p class="mini">Sobram ${brl(sobra)} sem nome. Dê um destino a eles também, de preferência em Aportes.</p>` : ''}
       <div class="grade2"><button class="btn" data-acao="fechar-folha">Cancelar</button><button class="btn primario" data-acao="confirmar-etiquetagem">Confirmar</button></div>`);
     acoes._proposta = { mes, proposta };
+  },
+  'refazer-etiquetagem'() {
+    if (!confirm(`Zerar o que foi etiquetado em ${nomeMes(mesVisto)} e etiquetar de novo? Os lançamentos continuam iguais.`)) return;
+    S.alterar((s) => { delete s.orcamento[mesVisto]; });
+    render();
+    acoes['etiquetar-auto']();
   },
   'confirmar-etiquetagem'() {
     const { mes, proposta } = acoes._proposta;

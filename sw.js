@@ -1,6 +1,6 @@
 // TAGOS — service worker: funciona offline. Mude VERSAO a cada publicação.
-const VERSAO = 'tagos-0.1.3';
-const ARQUIVOS = ['./', './index.html', './css/app.css', './js/app.js', './js/calc.js', './js/store.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-180.png'];
+const VERSAO = 'tagos-0.2.0';
+const ARQUIVOS = ['./', './index.html', './css/app.css', './js/app.js', './js/calc.js', './js/store.js', './js/cofre.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-180.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

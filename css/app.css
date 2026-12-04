@@ -221,3 +221,17 @@ details label { margin-top: 10px; }
 @media (min-width: 700px) {
   .tela { padding-top: 28px; }
 }
+
+/* Bloqueio */
+.bloqueio { align-items: center; justify-content: center; min-height: 100vh; text-align: center; gap: 14px; padding-bottom: 32px; }
+.bloqueio .marca { font-weight: 700; letter-spacing: .12em; color: var(--marca); }
+.bloqueio h1 { margin: 0; font-size: 24px; }
+.pontos { display: flex; gap: 14px; justify-content: center; margin: 6px 0; }
+.pontos span { width: 14px; height: 14px; border-radius: 7px; border: 2px solid var(--marca); }
+.pontos span.cheio { background: var(--marca); }
+.msg-pin { min-height: 20px; margin: 0; color: var(--perigo); font-size: 14px; }
+.teclado { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px 22px; justify-content: center; }
+.tecla { width: 76px; height: 76px; border-radius: 38px; border: 0; background: var(--branco); font-size: 28px; font-weight: 600; color: var(--tinta); cursor: pointer; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); display: flex; align-items: center; justify-content: center; }
+.tecla:active { background: var(--marca-cl); }
+.tecla.icone { background: transparent; box-shadow: none; color: var(--marca); }
+.bloqueio .btn.largo { max-width: 320px; }

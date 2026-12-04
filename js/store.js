@@ -1,5 +1,6 @@
 // TAGOS — dados locais (localStorage), backup e dados de exemplo.
-import { hoje, mesAtual, somaMes } from './calc.js';
+import { mesAtual, somaMes } from './calc.js';
+import * as Cofre from './cofre.js';
 
 const CHAVE = 'tagos:v1';
 const VERSAO = 1;
@@ -18,7 +19,8 @@ export function estadoVazio() {
   };
 }
 
-let estado = carregar();
+let bloqueado = Cofre.existe();
+let estado = bloqueado ? null : carregar();
 const ouvintes = new Set();
 
 function carregar() {
@@ -39,11 +41,50 @@ function migrar(s) {
 
 export function obter() { return estado; }
 export function iniciado() { return !!estado; }
+export function estaBloqueado() { return bloqueado; }
+export function temPin() { return Cofre.existe(); }
 
+// Gravações cifradas em fila, para nunca sobrepor uma versão mais nova.
+let fila = Promise.resolve();
 export function salvar() {
-  localStorage.setItem(CHAVE, JSON.stringify(estado));
+  if (Cofre.existe()) {
+    if (Cofre.aberto() && estado) {
+      const texto = JSON.stringify(estado);
+      fila = fila.then(() => Cofre.gravar(texto)).catch((e) => console.error('Falha ao cifrar', e));
+    }
+  } else if (estado) {
+    localStorage.setItem(CHAVE, JSON.stringify(estado));
+  }
   ouvintes.forEach((f) => f(estado));
 }
+export function aguardarGravacao() { return fila; }
+
+// ---------- proteção ----------
+function abrirTexto(texto) { estado = migrar(JSON.parse(texto)); bloqueado = false; }
+export async function desbloquearComPin(pin) { abrirTexto(await Cofre.abrirComPin(pin)); }
+export async function desbloquearComBiometria() { abrirTexto(await Cofre.abrirComBiometria()); }
+export function bloquear() {
+  if (!Cofre.existe()) return;
+  Cofre.fechar();
+  estado = null;
+  bloqueado = true;
+}
+export async function definirPin(pin) {
+  await fila;
+  await Cofre.criar(pin, JSON.stringify(estado));
+  localStorage.removeItem(CHAVE);
+}
+export async function removerPin() {
+  await fila;
+  localStorage.setItem(CHAVE, JSON.stringify(estado));
+  await Cofre.desligar();
+}
+export const biometria = {
+  disponivel: Cofre.biometriaDisponivel,
+  ligada: Cofre.biometriaLigada,
+  ligar: Cofre.ligarBiometria,
+  desligar: Cofre.desligarBiometria
+};
 
 export function alterar(fn) {
   if (!estado) estado = estadoVazio();
@@ -59,9 +100,11 @@ export function novoId(prefixo = 'x') {
 
 export function comecarVazio() { estado = estadoVazio(); salvar(); }
 
-export function apagarTudo() {
+export async function apagarTudo() {
   localStorage.removeItem(CHAVE);
+  await Cofre.desligar();
   estado = null;
+  bloqueado = false;
   ouvintes.forEach((f) => f(estado));
 }
 
@@ -76,6 +119,7 @@ export function importarJSON(texto) {
     throw new Error('Arquivo não parece ser um backup do TAGOS.');
   }
   estado = migrar(dados);
+  bloqueado = false;
   salvar();
 }
 

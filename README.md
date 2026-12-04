@@ -9,6 +9,13 @@ etiquetas por tipo de despesa, Envelopes Digitais e a Rota do Investidor.
 Os dados ficam **só no aparelho** (armazenamento local do navegador). Nada é enviado
 para a internet. Use o backup em arquivo (Ajustes › Baixar backup) para guardar uma cópia.
 
+**Proteção (opcional, em Ajustes):** um PIN de 6 dígitos cifra os dados no aparelho
+(PBKDF2-SHA256 com 310 mil iterações + AES-GCM 256). O PIN não é guardado. Com o PIN ligado,
+dá para abrir com Face ID ou digital (WebAuthn com o autenticador do aparelho); nesse caso uma
+cópia não exportável da chave fica no IndexedDB do site e só é usada depois da biometria.
+O app bloqueia depois de 1 minuto fora dele. O arquivo de backup não é cifrado: guarde-o em
+lugar seguro. Quem esquece o PIN só recupera os dados pelo backup.
+
 ## O método no app
 
 | Conceito | No TAGOS |
@@ -54,6 +61,7 @@ celulares baixarem a versão nova.
 - `index.html`, `css/app.css`: página e estilos
 - `js/calc.js`: regras do método (funções puras, testadas em `tests/`)
 - `js/store.js`: dados locais, backup e dados de exemplo
+- `js/cofre.js`: PIN, cifra e biometria
 - `js/app.js`: telas, navegação e ações
 - `sw.js`, `manifest.webmanifest`, `icons/`: instalação e uso offline
 

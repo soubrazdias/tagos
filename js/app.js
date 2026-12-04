@@ -25,7 +25,8 @@ const ICONES = {
   config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   voltar: '<path d="M15 18l-6-6 6-6"/>',
   lista: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-  check: '<path d="M20 6L9 17l-5-5"/>'
+  check: '<path d="M20 6L9 17l-5-5"/>',
+  digital: '<path d="M12 11v3a7 7 0 0 1-1 3.5M8.5 7.5A5 5 0 0 1 17 11v1.5M7 11a5 5 0 0 1 .3-1.7M7 14a11 11 0 0 1-.8 3M15.5 15.5A12 12 0 0 1 14.3 20M12 7a4 4 0 0 0-4 4v2a9 9 0 0 1-1.2 4.5M4.5 9a8 8 0 0 1 14.6-1.5"/>'
 };
 const ic = (n, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[n]}</svg>`;
 
@@ -43,6 +44,7 @@ function render() {
   const app = $('#app');
   const r = rota();
   fecharFolha();
+  if (S.estaBloqueado()) { app.innerHTML = telaBloqueio(); return; }
   if (!S.iniciado() && !['boas-vindas', 'checkup'].includes(r.tela)) { app.innerHTML = telaBoasVindas(); return; }
   if (!S.iniciado() && r.tela === 'boas-vindas') { app.innerHTML = telaBoasVindas(); return; }
   const telas = {
@@ -72,6 +74,50 @@ function topo(titulo, { voltar, direita = '' } = {}) {
   return `<header class="topo">
     ${voltar ? `<a href="${voltar}" class="btn-icone" aria-label="Voltar">${ic('voltar')}</a>` : ''}
     <h1>${titulo}</h1><div class="topo-dir">${direita}</div></header>`;
+}
+
+// ---------- bloqueio ----------
+let pinDigitado = '';
+let tentativas = 0;
+let esperaAte = 0;
+function telaBloqueio() {
+  const bio = S.biometria.ligada();
+  const tecla = (n) => `<button class="tecla" data-acao="pin-num" data-n="${n}" aria-label="${n}">${n}</button>`;
+  return `<main class="tela bloqueio">
+    <div class="marca">TAGOS</div>
+    <h1>Digite seu PIN</h1>
+    <div class="pontos" aria-label="${pinDigitado.length} de 6 dígitos">${[0, 1, 2, 3, 4, 5].map((i) => `<span class="${i < pinDigitado.length ? 'cheio' : ''}"></span>`).join('')}</div>
+    <p class="msg-pin" id="msg-pin" role="alert"></p>
+    <div class="teclado">
+      ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(tecla).join('')}
+      ${bio ? `<button class="tecla icone" data-acao="pin-bio" aria-label="Usar Face ID ou digital">${ic('digital', 28)}</button>` : '<span></span>'}
+      ${tecla(0)}
+      <button class="tecla icone" data-acao="pin-apagar" aria-label="Apagar dígito">⌫</button>
+    </div>
+    ${bio ? '<button class="btn largo" data-acao="pin-bio">Usar Face ID ou digital</button>' : ''}
+    <button class="btn fantasma" data-acao="esqueci-pin">Esqueci o PIN</button>
+  </main>`;
+}
+
+function atualizarPontos() {
+  $$('.pontos span').forEach((el, i) => el.classList.toggle('cheio', i < pinDigitado.length));
+}
+
+async function tentarPin() {
+  const msg = $('#msg-pin');
+  if (Date.now() < esperaAte) { msg.textContent = `Aguarde ${Math.ceil((esperaAte - Date.now()) / 1000)} segundos.`; pinDigitado = ''; atualizarPontos(); return; }
+  msg.textContent = 'Abrindo…';
+  try {
+    await S.desbloquearComPin(pinDigitado);
+    pinDigitado = ''; tentativas = 0;
+    render();
+  } catch (e) {
+    tentativas++;
+    pinDigitado = '';
+    atualizarPontos();
+    if (tentativas >= 5) { esperaAte = Date.now() + 30000; msg.textContent = 'PIN incorreto. Aguarde 30 segundos.'; }
+    else msg.textContent = 'PIN incorreto.';
+  }
 }
 
 // ---------- boas-vindas ----------
@@ -613,6 +659,14 @@ function telaConfig() {
     <label>Seu nome<input name="nome" value="${h(s.config.nome)}" maxlength="40"></label>
     <button class="btn largo" type="submit">Salvar</button>
   </form>
+  <section class="cartao"><div class="rotulo">PROTEÇÃO</div>
+    ${S.temPin() ? `<p class="mini"><strong>PIN ligado.</strong> Seus dados estão cifrados neste aparelho. O app pede o PIN ao abrir e depois de 1 minuto fora dele.</p>
+      <div id="bio-opcao"></div>
+      <div class="grade2"><button class="btn" data-acao="criar-pin">Trocar PIN</button><button class="btn" data-acao="remover-pin">Desligar PIN</button></div>
+      <button class="btn fantasma largo" data-acao="bloquear-agora">Bloquear agora</button>`
+    : `<p class="mini">Crie um PIN de 6 dígitos para cifrar seus dados e pedir senha ao abrir o app. Depois você pode usar Face ID ou digital.</p>
+      <button class="btn largo" data-acao="criar-pin">Criar PIN</button>`}
+  </section>
   <section class="cartao"><div class="rotulo">BACKUP</div>
     <p class="mini">Seus dados ficam só neste aparelho. Guarde um backup de vez em quando (no Drive, no e-mail ou no computador).${s.config.ultimoBackup ? ` Último: ${dataCurta(s.config.ultimoBackup.slice(0, 10))}.` : ''}</p>
     <button class="btn largo" data-acao="exportar">Baixar backup</button>
@@ -764,19 +818,55 @@ const acoes = {
     S.alterar((s) => { s.config.ultimoBackup = new Date().toISOString(); });
     toast('Backup baixado.');
   },
-  'sair-exemplo'() {
+  async 'sair-exemplo'() {
     if (!confirm('Apagar os dados de exemplo e começar com os seus?')) return;
-    S.apagarTudo();
+    await S.apagarTudo();
     wiz = null; lanc = null;
     S.comecarVazio();
     ir('#/checkup/novo');
   },
-  apagar() {
+  async apagar() {
     if (!confirm('Apagar todos os dados do TAGOS neste aparelho? Isso não pode ser desfeito. Baixe um backup antes.')) return;
-    S.apagarTudo();
+    await S.apagarTudo();
     wiz = null; lanc = null;
     ir('#/boas-vindas');
-  }
+  },
+  'pin-num'(el) {
+    if (pinDigitado.length >= 6) return;
+    pinDigitado += el.dataset.n;
+    atualizarPontos();
+    if (pinDigitado.length === 6) tentarPin();
+  },
+  'pin-apagar'() { pinDigitado = pinDigitado.slice(0, -1); atualizarPontos(); },
+  async 'pin-bio'() {
+    const msg = $('#msg-pin');
+    try { msg.textContent = ''; await S.desbloquearComBiometria(); render(); }
+    catch (e) { msg.textContent = 'Não deu certo com a biometria. Use o PIN.'; }
+  },
+  'esqueci-pin'() {
+    abrirFolha(`<h2>Esqueci o PIN</h2>
+      <p>O PIN cifra seus dados e não fica guardado em lugar nenhum, então não há como recuperá-lo.</p>
+      <p class="mini">Você pode apagar os dados deste aparelho e restaurar o último backup que baixou.</p>
+      <label class="btn largo">Apagar e restaurar um backup<input type="file" accept=".json,application/json" data-acao-arquivo="importar" hidden></label>
+      <button class="btn perigo-fantasma largo" data-acao="apagar">Apagar tudo e começar do zero</button>
+      <button class="btn fantasma largo" data-acao="fechar-folha">Voltar</button>`);
+  },
+  'criar-pin'() {
+    abrirFolha(`<h2>${S.temPin() ? 'Trocar PIN' : 'Criar PIN'}</h2>
+      <form class="form" data-form="pin">
+        <label>Novo PIN (6 dígitos)<input name="pin1" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required data-autofoco></label>
+        <label>Repita o PIN<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required></label>
+        <p class="alerta">Se esquecer o PIN, só dá para recuperar os dados por um backup. Baixe um backup em Ajustes depois de criar o PIN.</p>
+        <button class="btn primario largo" type="submit">Salvar PIN</button>
+      </form>`);
+  },
+  async 'remover-pin'() {
+    if (!confirm('Desligar o PIN? Seus dados voltam a ficar sem cifra neste aparelho.')) return;
+    await S.removerPin();
+    render();
+    toast('PIN desligado.');
+  },
+  'bloquear-agora'() { S.bloquear(); render(); }
 };
 
 function lerCamposLanc() {
@@ -888,10 +978,30 @@ const formularios = {
     if (wiz.passo < 4) { wiz.passo++; render(); return; }
     salvarWizard();
   },
-  config(f) { S.alterar((s) => { s.config.nome = f.nome.value.trim(); }); toast('Salvo.'); }
+  config(f) { S.alterar((s) => { s.config.nome = f.nome.value.trim(); }); toast('Salvo.'); },
+  async pin(f) {
+    const a = f.pin1.value, b = f.pin2.value;
+    if (!/^\d{6}$/.test(a)) { toast('O PIN precisa ter 6 números.'); return; }
+    if (a !== b) { toast('Os dois PINs não são iguais.'); return; }
+    if (/^(\d)\1{5}$/.test(a) || '0123456789'.includes(a) || '9876543210'.includes(a)) { toast('Escolha um PIN menos óbvio.'); return; }
+    await S.definirPin(a);
+    fecharFolha();
+    render();
+    toast('PIN salvo. Seus dados agora estão cifrados.');
+  }
 };
 
+async function opcaoBiometria() {
+  const el = $('#bio-opcao');
+  if (!el) return;
+  if (!(await S.biometria.disponivel())) { el.innerHTML = '<p class="mini">Este aparelho ou navegador não oferece Face ID ou digital para sites.</p>'; return; }
+  const ligada = S.biometria.ligada();
+  el.innerHTML = `<label class="check"><input type="checkbox" data-acao-check="biometria" ${ligada ? 'checked' : ''}> Abrir com Face ID ou digital</label>
+    <p class="mini">O PIN continua valendo e é pedido se a biometria falhar.</p>`;
+}
+
 function posRender(r) {
+  if (r.tela === 'config') opcaoBiometria();
   if (r.tela === 'etiqueta') ajustarFormEtiqueta();
   if (r.tela === 'lancar') atualizarInfoLancamento();
   if (r.tela === 'checkup' && r.arg === 'novo') atualizarTotaisWizard();
@@ -923,13 +1033,37 @@ document.addEventListener('change', (e) => {
   if (t.dataset.campo === 'etiquetaId') { lerCamposLanc(); atualizarInfoLancamento(); }
   if (t.dataset.wiz && /\.ritmo$/.test(t.dataset.wiz)) { lerWizard(); render(); }
   if (t.dataset.acaoArquivo === 'importar' && t.files[0]) {
-    t.files[0].text().then((txt) => {
-      try { S.importarJSON(txt); toast('Backup restaurado.'); ir('#/inicio'); }
-      catch (err) { toast(err.message || 'Não foi possível ler o arquivo.'); }
+    t.files[0].text().then(async (txt) => {
+      try {
+        JSON.parse(txt);
+        if (S.estaBloqueado()) await S.apagarTudo();
+        S.importarJSON(txt); toast('Backup restaurado.'); ir('#/inicio'); render();
+      } catch (err) { toast(err.message || 'Não foi possível ler o arquivo.'); }
     });
   }
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharFolha(); });
+document.addEventListener('change', async (e) => {
+  const t = e.target;
+  if (t.dataset.acaoCheck !== 'biometria') return;
+  try {
+    if (t.checked) { await S.biometria.ligar(); toast('Face ID ou digital ligado.'); }
+    else { await S.biometria.desligar(); toast('Biometria desligada.'); }
+  } catch (err) {
+    t.checked = S.biometria.ligada();
+    toast('Não foi possível ligar a biometria neste aparelho.');
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') fecharFolha();
+  if (S.estaBloqueado() && /^\d$/.test(e.key)) acoes['pin-num']({ dataset: { n: e.key } });
+  if (S.estaBloqueado() && e.key === 'Backspace') acoes['pin-apagar']();
+});
+// Bloqueio automático: 1 minuto fora do app.
+let saiuEm = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { saiuEm = Date.now(); return; }
+  if (S.temPin() && !S.estaBloqueado() && saiuEm && Date.now() - saiuEm > 60000) { S.bloquear(); pinDigitado = ''; render(); }
+});
 window.addEventListener('hashchange', () => {
   const r = rota();
   if (r.tela !== 'lancar') lanc = null;

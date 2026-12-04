@@ -120,6 +120,7 @@ function telaInicio() {
   }
   const env = (k, cls) => `<a class="env-mini ${cls}" href="#/envelopes"><div class="rotulo">${C.ENVELOPES[k].nome}</div><div class="valor">${brl0(saldo[k])}</div></a>`;
   return `${topo(nomeMes(mes), { direita: `<a href="#/lancamentos" class="btn-icone" aria-label="Lançamentos">${ic('lista')}</a><a href="#/config" class="btn-icone" aria-label="Ajustes">${ic('config')}</a>` })}
+    ${(s.config.exemplo || s.config.nome === 'Exemplo') ? `<div class="alerta"><strong>Você está vendo dados de exemplo.</strong> Quando quiser usar com os seus números, saia do exemplo.<button class="btn primario largo" style="margin-top:10px" data-acao="sair-exemplo">Sair do exemplo e começar</button></div>` : ''}
     <a class="cartao escuro sem-nome" href="#/etiquetas">
       <div class="rotulo">DINHEIRO SEM NOME</div>
       <div class="grande ${livre < 0 ? 'neg' : ''}">${brl(livre)}</div>
@@ -748,6 +749,13 @@ const acoes = {
     baixar(`tagos-backup-${C.hoje()}.json`, S.exportarJSON());
     S.alterar((s) => { s.config.ultimoBackup = new Date().toISOString(); });
     toast('Backup baixado.');
+  },
+  'sair-exemplo'() {
+    if (!confirm('Apagar os dados de exemplo e começar com os seus?')) return;
+    S.apagarTudo();
+    wiz = null; lanc = null;
+    S.comecarVazio();
+    ir('#/checkup/novo');
   },
   apagar() {
     if (!confirm('Apagar todos os dados do TAGOS neste aparelho? Isso não pode ser desfeito. Baixe um backup antes.')) return;

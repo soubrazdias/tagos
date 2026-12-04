@@ -91,6 +91,7 @@ export async function pedirPersistencia() {
 export function carregarExemplo() {
   const s = estadoVazio();
   s.config.nome = 'Exemplo';
+  s.config.exemplo = true;
   const mes = mesAtual();
   const diaHoje = new Date().getDate();
   const d = (dia) => `${mes}-${String(Math.min(dia, diaHoje)).padStart(2, '0')}`;

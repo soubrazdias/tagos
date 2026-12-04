@@ -1,0 +1,339 @@
+// TAGOS — cálculos do método (funções puras, sem DOM).
+// Valores monetários sempre em centavos (inteiros).
+
+export const TIPOS = {
+  aporte:      { nome: 'Aportes',      singular: 'Aporte',      desc: 'sonhos, metas e investimentos', env: 'aportes',    recal: null,           cor: 'aporte' },
+  fundamental: { nome: 'Fundamentais', singular: 'Fundamental', desc: 'fixa e obrigatória',             env: 'pagamentos', recal: 'Reestruturar', cor: 'fundamental' },
+  acordo:      { nome: 'Acordos',      singular: 'Acordo',      desc: 'fixa e não obrigatória',         env: 'pagamentos', recal: 'Renegociar',   cor: 'acordo' },
+  consumo:     { nome: 'Consumo',      singular: 'Consumo',     desc: 'variável e obrigatória',         env: 'pagamentos', recal: 'Reduzir',      cor: 'consumo' },
+  divida:      { nome: 'Dívidas',      singular: 'Dívida',      desc: 'gastos do passado',              env: 'pagamentos', recal: null,           cor: 'divida' },
+  escolha:     { nome: 'Escolhas',     singular: 'Escolha',     desc: 'variável e não obrigatória',     env: 'corrente',   recal: 'Remover',      cor: 'escolha' }
+};
+
+// Pague-se primeiro: Aportes antes de tudo; Escolhas por último.
+export const ORDEM = ['aporte', 'fundamental', 'acordo', 'consumo', 'divida', 'escolha'];
+export const TIPOS_DESPESA = ['fundamental', 'acordo', 'consumo', 'escolha', 'divida'];
+
+export const RITMOS = {
+  rotineira:    { nome: 'Rotineira',    desc: 'acontece todo mês' },
+  eventual:     { nome: 'Eventual',     desc: 'imprevisível, mas inevitável' },
+  provisionada: { nome: 'Provisionada', desc: 'data e valor previstos' }
+};
+
+export const ENVELOPES = {
+  recebimento: { nome: 'Recebimento',    desc: 'Onde caem todas as Entradas. Guarda o dinheiro ainda sem nome.' },
+  aportes:     { nome: 'Aportes',        desc: 'Investimentos e metas de médio prazo. Pague-se primeiro.' },
+  pagamentos:  { nome: 'Pagamentos',     desc: 'Fundamentais, Acordos, Consumo, Dívidas e provisões.' },
+  corrente:    { nome: 'Conta Corrente', desc: 'Escolhas do dia a dia, no cartão de débito.' }
+};
+export const ORDEM_ENV = ['recebimento', 'aportes', 'pagamentos', 'corrente'];
+
+export const ROTA = [
+  { id: 'sobrevivencia', nome: 'Sobrevivência', desc: 'Organizar as finanças, eliminar dívidas e criar a reserva de segurança.' },
+  { id: 'seguranca',     nome: 'Segurança',     desc: 'A reserva já existe. A prioridade agora é acumular patrimônio.' },
+  { id: 'liberdade',     nome: 'Liberdade',     desc: 'O patrimônio gera renda suficiente para cobrir as despesas: Aposentadoria Patrimonial.' },
+  { id: 'abundancia',    nome: 'Abundância',    desc: 'O patrimônio cobre as despesas e também os desejos e objetivos adicionais.' }
+];
+
+export const TAXAS = [
+  { valor: 4, nome: 'Conservador' },
+  { valor: 5, nome: 'Moderado' },
+  { valor: 6, nome: 'Ambicioso' }
+];
+
+// ---------- datas ----------
+export function mesDe(data) { return String(data).slice(0, 7); }
+export function hoje(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+export function mesAtual(d = new Date()) { return mesDe(hoje(d)); }
+export function somaMes(mes, n) {
+  let [a, m] = mes.split('-').map(Number);
+  m += n;
+  a += Math.floor((m - 1) / 12);
+  m = ((m - 1) % 12 + 12) % 12 + 1;
+  return `${a}-${String(m).padStart(2, '0')}`;
+}
+export function mesesEntre(de, ate) {
+  const [a1, m1] = de.split('-').map(Number);
+  const [a2, m2] = ate.split('-').map(Number);
+  return (a2 - a1) * 12 + (m2 - m1);
+}
+export function diasRestantesNoMes(d = new Date()) {
+  const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  return ultimo - d.getDate() + 1;
+}
+
+// ---------- dinheiro ----------
+export function paraCentavos(texto) {
+  if (typeof texto === 'number') return Math.round(texto * 100);
+  let s = String(texto || '').replace(/[R$\s]/g, '');
+  if (!s) return 0;
+  const neg = s.startsWith('-');
+  s = s.replace(/^[-+]/, '');
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, '');
+  else if (/^\d{1,3}\.\d{3}$/.test(s)) s = s.replace('.', '');
+  const n = Number(s);
+  if (!isFinite(n)) return 0;
+  return (neg ? -1 : 1) * Math.round(n * 100);
+}
+
+// ---------- etiquetas e lançamentos ----------
+export function envelopeDaEtiqueta(et) { return et ? TIPOS[et.tipo].env : 'recebimento'; }
+
+function mapaEtiquetas(state) {
+  const m = {};
+  for (const e of state.etiquetas) m[e.id] = e;
+  return m;
+}
+
+// Efeito de um lançamento no saldo disponível de uma etiqueta.
+function efeitoEtiqueta(l) {
+  if (!l.etiquetaId) return 0;
+  if (l.tipo === 'saida') return -l.valor;
+  if (l.tipo === 'entrada') return l.valor; // estorno/reembolso
+  return 0;
+}
+
+export function etiquetadoNoMes(state, mes, id) {
+  return (state.orcamento[mes] && state.orcamento[mes][id]) || 0;
+}
+
+// Disponível de uma etiqueta ao fim do mês (acumula meses anteriores, como envelopes).
+export function disponivel(state, id, mes) {
+  let total = 0;
+  for (const [m, linhas] of Object.entries(state.orcamento)) {
+    if (m <= mes && linhas[id]) total += linhas[id];
+  }
+  for (const l of state.lancamentos) {
+    if (l.etiquetaId === id && mesDe(l.data) <= mes) total += efeitoEtiqueta(l);
+  }
+  return total;
+}
+
+export function gastoNoMes(state, id, mes) {
+  let t = 0;
+  for (const l of state.lancamentos) {
+    if (l.etiquetaId === id && mesDe(l.data) === mes) t -= efeitoEtiqueta(l);
+  }
+  return t;
+}
+
+// Dinheiro sem nome: tudo que entrou sem etiqueta menos tudo que já foi etiquetado.
+export function semNome(state) {
+  let t = 0;
+  for (const l of state.lancamentos) {
+    if (l.tipo === 'entrada' && !l.etiquetaId) t += l.valor;
+  }
+  for (const linhas of Object.values(state.orcamento)) {
+    for (const v of Object.values(linhas)) t -= v;
+  }
+  return t;
+}
+
+export function faturaAberta(state) {
+  let t = 0;
+  for (const l of state.lancamentos) {
+    if (l.tipo === 'saida' && l.meio === 'credito') t += l.valor;
+    if (l.tipo === 'fatura') t -= l.valor;
+  }
+  return t;
+}
+
+export function saldosEnvelopes(state) {
+  const s = { recebimento: 0, aportes: 0, pagamentos: 0, corrente: 0 };
+  const ets = mapaEtiquetas(state);
+  for (const l of state.lancamentos) {
+    if (l.tipo === 'entrada') {
+      const env = l.envelope || (l.etiquetaId ? envelopeDaEtiqueta(ets[l.etiquetaId]) : 'recebimento');
+      s[env] += l.valor;
+    } else if (l.tipo === 'saida') {
+      if (l.meio === 'credito') continue; // cartão não é despesa: paga-se na fatura
+      const env = l.envelope || envelopeDaEtiqueta(ets[l.etiquetaId]);
+      s[env] -= l.valor;
+    } else if (l.tipo === 'transferencia') {
+      s[l.de] -= l.valor;
+      s[l.para] += l.valor;
+    } else if (l.tipo === 'fatura') {
+      s[l.envelope || 'pagamentos'] -= l.valor;
+    }
+  }
+  return s;
+}
+
+// Quanto cada envelope deveria ter, pela soma das etiquetas que moram nele.
+export function necessarioPorEnvelope(state, mes) {
+  const n = { recebimento: Math.max(0, semNome(state)), aportes: 0, pagamentos: 0, corrente: 0 };
+  for (const e of state.etiquetas) {
+    if (e.arquivada) continue;
+    const d = disponivel(state, e.id, mes);
+    if (d > 0) n[envelopeDaEtiqueta(e)] += d;
+  }
+  n.pagamentos += Math.max(0, faturaAberta(state));
+  return n;
+}
+
+// Plano de transferências entre envelopes (Distribuição do mês).
+export function planoDistribuicao(state, mes) {
+  const saldo = saldosEnvelopes(state);
+  const nec = necessarioPorEnvelope(state, mes);
+  const falta = [];
+  const sobra = [];
+  for (const env of ORDEM_ENV) {
+    const dif = nec[env] - saldo[env];
+    if (dif > 0) falta.push({ env, valor: dif });
+    else if (dif < 0) sobra.push({ env, valor: -dif });
+  }
+  // Recebimento é a primeira fonte; depois os demais envelopes com sobra.
+  sobra.sort((a, b) => (a.env === 'recebimento' ? -1 : b.env === 'recebimento' ? 1 : 0));
+  const prioridade = { aportes: 0, pagamentos: 1, corrente: 2, recebimento: 3 };
+  falta.sort((a, b) => prioridade[a.env] - prioridade[b.env]);
+  const plano = [];
+  for (const f of falta) {
+    for (const s of sobra) {
+      if (f.valor <= 0) break;
+      if (s.valor <= 0) continue;
+      const v = Math.min(f.valor, s.valor);
+      plano.push({ de: s.env, para: f.env, valor: v });
+      f.valor -= v;
+      s.valor -= v;
+    }
+  }
+  const descoberto = falta.reduce((t, f) => t + f.valor, 0);
+  return { plano, descoberto, saldo, necessario: nec };
+}
+
+// ---------- metas (Provisionadas e Aportes com meta) ----------
+export function vencimentoEfetivo(meta, mes) {
+  if (!meta || !meta.mes) return null;
+  let v = meta.mes;
+  if (meta.anual) while (v < mes) v = somaMes(v, 12);
+  return v;
+}
+
+// Quanto etiquetar neste mês para a etiqueta seguir o plano.
+export function sugestaoMensal(state, et, mes) {
+  const temMeta = et.meta && et.meta.valor > 0 && et.meta.mes;
+  if ((et.ritmo === 'provisionada' || et.tipo === 'aporte') && temMeta) {
+    const venc = vencimentoEfetivo(et.meta, mes);
+    if (venc < mes) return 0;
+    const restante = Math.max(1, mesesEntre(mes, venc) + 1);
+    const jaTem = disponivel(state, et.id, somaMes(mes, -1));
+    const ja = etiquetadoNoMes(state, mes, et.id);
+    const falta = et.meta.valor - jaTem;
+    return Math.max(0, Math.ceil(falta / restante / 100) * 100 - ja);
+  }
+  return Math.max(0, (et.valor || 0) - etiquetadoNoMes(state, mes, et.id));
+}
+
+// Valor mensal equivalente (para Check Up e Capacidade Financeira planejada).
+export function equivalenteMensal(et, mes = mesAtual()) {
+  if (et.ritmo === 'provisionada' && et.meta && et.meta.valor) {
+    if (et.meta.anual) return Math.round(et.meta.valor / 12);
+    const meses = et.meta.mes ? Math.max(1, mesesEntre(mes, et.meta.mes) + 1) : 12;
+    return Math.round(et.meta.valor / meses);
+  }
+  return et.valor || 0;
+}
+
+// Etiquetar automaticamente na ordem Pague-se Primeiro até o dinheiro sem nome acabar.
+export function propostaEtiquetagem(state, mes) {
+  let livre = semNome(state);
+  const proposta = [];
+  for (const tipo of ORDEM) {
+    for (const et of state.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada)) {
+      if (livre <= 0) break;
+      const s = sugestaoMensal(state, et, mes);
+      if (s <= 0) continue;
+      const v = Math.min(s, livre);
+      proposta.push({ id: et.id, valor: v, completo: v === s });
+      livre -= v;
+    }
+  }
+  return { proposta, sobra: livre };
+}
+
+// ---------- Capacidade Financeira ----------
+export function resumoMes(state, mes) {
+  const ets = mapaEtiquetas(state);
+  let receitas = 0, despesas = 0, aportes = 0;
+  for (const l of state.lancamentos) {
+    if (mesDe(l.data) !== mes) continue;
+    if (l.tipo === 'entrada' && !l.etiquetaId && !l.origem) receitas += l.valor;
+    if (l.tipo === 'saida' || (l.tipo === 'entrada' && l.etiquetaId)) {
+      const et = ets[l.etiquetaId];
+      const v = l.tipo === 'saida' ? l.valor : -l.valor;
+      if (et && et.tipo === 'aporte') aportes += v; else despesas += v;
+    }
+  }
+  let despPlan = 0, aportePlan = 0;
+  for (const [id, v] of Object.entries(state.orcamento[mes] || {})) {
+    const et = ets[id];
+    if (!et) continue;
+    if (et.tipo === 'aporte') aportePlan += v; else despPlan += v;
+  }
+  return { receitas, despesas, aportes, despPlan, aportePlan, capacidade: receitas - despPlan };
+}
+
+// ---------- Check Up e Rota do Investidor ----------
+export function capitalLiberdade(custoMensal, rendasVitalicias, taxaPct) {
+  const precisa = Math.max(0, custoMensal - (rendasVitalicias || 0));
+  return Math.round((precisa * 12) / (taxaPct / 100));
+}
+
+// ck: { entradas, despesasPorTipo{...}, reservaSeguranca, provisoes, investimentos, dividasSaldo,
+//       dividasAtrasadas(bool), rendasVitalicias, custoSonhos, taxa }
+export function analisarCheckUp(ck) {
+  const despesas = TIPOS_DESPESA.reduce((t, k) => t + (ck.despesasPorTipo[k] || 0), 0);
+  const capacidade = ck.entradas - despesas;
+  const capacidadePct = ck.entradas > 0 ? capacidade / ck.entradas : 0;
+  const reservas = (ck.reservaSeguranca || 0) + (ck.provisoes || 0) + (ck.investimentos || 0);
+  const mesesReserva = despesas > 0 ? (ck.reservaSeguranca || 0) / despesas : 0;
+  const patrimonio = (ck.reservaSeguranca || 0) + (ck.investimentos || 0);
+  const taxa = ck.taxa || 4;
+  const capLib = capitalLiberdade(despesas, ck.rendasVitalicias, taxa);
+  const custoSonhos = ck.custoSonhos > 0 ? ck.custoSonhos : Math.round(despesas * 1.5);
+  const capAbund = capitalLiberdade(custoSonhos, ck.rendasVitalicias, taxa);
+  let etapa = 'seguranca';
+  if (mesesReserva < 6 || ck.dividasAtrasadas) etapa = 'sobrevivencia';
+  else if (capAbund > 0 && patrimonio >= capAbund) etapa = 'abundancia';
+  else if (patrimonio >= capLib) etapa = 'liberdade';
+  return {
+    despesas, capacidade, capacidadePct, reservas, mesesReserva, patrimonio,
+    capitalLiberdade: capLib, capitalAbundancia: capAbund, custoSonhos,
+    progressoLiberdade: capLib > 0 ? Math.min(1, patrimonio / capLib) : 1,
+    etapa
+  };
+}
+
+// Próximo passo sugerido para a etapa atual da Rota.
+export function proximoPasso(an, ck) {
+  if (an.capacidade < 0) return 'Suas despesas passam das entradas. Comece pela Recalibragem: Reestruturar, Renegociar, Reduzir, Remover.';
+  if (ck.dividasAtrasadas) return 'Priorize sair das dívidas em atraso ou do rotativo antes de investir.';
+  if (an.etapa === 'sobrevivencia') {
+    const falta = Math.max(0, 6 * an.despesas - (ck.reservaSeguranca || 0));
+    return `Construa a reserva de segurança: faltam cerca de ${fmtCurto(falta)} para 6 meses de despesas.`;
+  }
+  if (an.etapa === 'seguranca') return `Direcione os Aportes para acumular patrimônio. Faltam ${fmtCurto(Math.max(0, an.capitalLiberdade - an.patrimonio))} para o Capital de Liberdade.`;
+  if (an.etapa === 'liberdade') return 'Seu patrimônio cobre as despesas. A prioridade passa a incluir a preservação do patrimônio.';
+  return 'Você chegou à Abundância. Mantenha a Sintonia Periódica e proteja o patrimônio.';
+}
+
+export function fmtCurto(c) {
+  const r = c / 100;
+  if (Math.abs(r) >= 1e6) return 'R$ ' + (r / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi';
+  if (Math.abs(r) >= 1e4) return 'R$ ' + Math.round(r / 1e3).toLocaleString('pt-BR') + ' mil';
+  return 'R$ ' + Math.round(r).toLocaleString('pt-BR');
+}
+
+// Despesas planejadas por tipo, a partir das etiquetas (base do Check Up).
+export function despesasPorTipoDasEtiquetas(state) {
+  const r = { fundamental: 0, acordo: 0, consumo: 0, escolha: 0, divida: 0 };
+  for (const e of state.etiquetas) {
+    if (e.arquivada || e.tipo === 'aporte') continue;
+    r[e.tipo] += equivalenteMensal(e);
+  }
+  return r;
+}

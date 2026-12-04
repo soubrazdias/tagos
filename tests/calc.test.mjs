@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as C from '../js/calc.js';
+
+const base = () => ({ etiquetas: [], orcamento: {}, lancamentos: [], checkups: [], config: { taxa: 4 } });
+
+test('paraCentavos entende formatos brasileiros', () => {
+  assert.equal(C.paraCentavos('1.234,56'), 123456);
+  assert.equal(C.paraCentavos('R$ 86,40'), 8640);
+  assert.equal(C.paraCentavos('1234.5'), 123450);
+  assert.equal(C.paraCentavos('12.000'), 1200000);
+  assert.equal(C.paraCentavos(''), 0);
+  assert.equal(C.paraCentavos('-32'), -3200);
+});
+
+test('somaMes e mesesEntre', () => {
+  assert.equal(C.somaMes('2026-12', 1), '2027-01');
+  assert.equal(C.somaMes('2027-01', -1), '2026-12');
+  assert.equal(C.mesesEntre('2026-12', '2027-07'), 7);
+});
+
+test('sem nome, disponível e envelopes', () => {
+  const s = base();
+  s.etiquetas = [
+    { id: 'm', nome: 'Mercado', tipo: 'consumo', ritmo: 'rotineira', valor: 100000 },
+    { id: 'r', nome: 'Restaurantes', tipo: 'escolha', ritmo: 'rotineira', valor: 50000 },
+    { id: 'p', nome: 'Portfólio', tipo: 'aporte', ritmo: 'rotineira', valor: 30000 }
+  ];
+  s.lancamentos.push({ id: '1', tipo: 'entrada', data: '2026-12-05', valor: 200000, envelope: 'recebimento' });
+  assert.equal(C.semNome(s), 200000);
+  s.orcamento['2026-12'] = { m: 100000, r: 50000, p: 30000 };
+  assert.equal(C.semNome(s), 20000);
+  s.lancamentos.push({ id: '2', tipo: 'saida', data: '2026-12-06', valor: 12000, etiquetaId: 'r', meio: 'debito' });
+  assert.equal(C.disponivel(s, 'r', '2026-12'), 38000);
+  // disponível acumula para o mês seguinte
+  assert.equal(C.disponivel(s, 'r', '2027-01'), 38000);
+  const saldo = C.saldosEnvelopes(s);
+  assert.equal(saldo.recebimento, 200000);
+  assert.equal(saldo.corrente, -12000);
+  const { plano, descoberto } = C.planoDistribuicao(s, '2026-12');
+  assert.equal(descoberto, 0);
+  const para = Object.fromEntries(plano.map((p) => [p.para, p.valor]));
+  assert.equal(para.aportes, 30000);
+  assert.equal(para.pagamentos, 100000);
+  assert.equal(para.corrente, 50000); // 38.000 disponível + 12.000 já gastos no débito
+  assert.ok(plano.every((p) => p.de === 'recebimento'));
+  assert.equal(plano[0].para, 'aportes'); // pague-se primeiro
+});
+
+test('cartão de crédito: despesa na etiqueta, dinheiro fica para a fatura', () => {
+  const s = base();
+  s.etiquetas = [{ id: 'r', nome: 'Rest', tipo: 'escolha', ritmo: 'rotineira', valor: 50000 }];
+  s.lancamentos.push({ id: '1', tipo: 'entrada', data: '2026-12-01', valor: 50000, envelope: 'corrente' });
+  s.orcamento['2026-12'] = { r: 50000 };
+  s.lancamentos.push({ id: '2', tipo: 'saida', data: '2026-12-02', valor: 10000, etiquetaId: 'r', meio: 'credito' });
+  assert.equal(C.disponivel(s, 'r', '2026-12'), 40000);
+  assert.equal(C.faturaAberta(s), 10000);
+  assert.equal(C.saldosEnvelopes(s).corrente, 50000);
+  const { plano } = C.planoDistribuicao(s, '2026-12');
+  assert.deepEqual(plano, [{ de: 'corrente', para: 'pagamentos', valor: 10000 }]);
+  s.lancamentos.push({ id: '3', tipo: 'transferencia', data: '2026-12-02', valor: 10000, de: 'corrente', para: 'pagamentos' });
+  s.lancamentos.push({ id: '4', tipo: 'fatura', data: '2026-12-10', valor: 10000, envelope: 'pagamentos' });
+  assert.equal(C.faturaAberta(s), 0);
+  assert.equal(C.saldosEnvelopes(s).pagamentos, 0);
+});
+
+test('provisionada: divide o que falta pelos meses até a data', () => {
+  const s = base();
+  const iptu = { id: 'i', nome: 'IPTU', tipo: 'fundamental', ritmo: 'provisionada', valor: 0, meta: { valor: 120000, mes: '2027-03', anual: true } };
+  s.etiquetas = [iptu];
+  // dez, jan, fev, mar = 4 meses
+  assert.equal(C.sugestaoMensal(s, iptu, '2026-12'), 30000);
+  s.orcamento['2026-12'] = { i: 30000 };
+  assert.equal(C.sugestaoMensal(s, iptu, '2026-12'), 0);
+  assert.equal(C.sugestaoMensal(s, iptu, '2027-01'), 30000);
+  // anual: depois de março, volta a contar para o próximo ano
+  assert.equal(C.vencimentoEfetivo(iptu.meta, '2027-04'), '2028-03');
+  assert.equal(C.equivalenteMensal(iptu), 10000);
+});
+
+test('etiquetagem automática respeita pague-se primeiro', () => {
+  const s = base();
+  s.etiquetas = [
+    { id: 'e', nome: 'Lazer', tipo: 'escolha', ritmo: 'rotineira', valor: 50000 },
+    { id: 'f', nome: 'Aluguel', tipo: 'fundamental', ritmo: 'rotineira', valor: 100000 },
+    { id: 'a', nome: 'Invest', tipo: 'aporte', ritmo: 'rotineira', valor: 40000 }
+  ];
+  s.lancamentos.push({ id: '1', tipo: 'entrada', data: '2026-12-05', valor: 160000 });
+  const { proposta, sobra } = C.propostaEtiquetagem(s, '2026-12');
+  assert.deepEqual(proposta.map((p) => [p.id, p.valor]), [['a', 40000], ['f', 100000], ['e', 20000]]);
+  assert.equal(proposta[2].completo, false);
+  assert.equal(sobra, 0);
+});
+
+test('Check Up e Rota do Investidor', () => {
+  const ck = { entradas: 1200000, despesasPorTipo: { fundamental: 420000, acordo: 90000, consumo: 170000, escolha: 140000, divida: 80000 }, reservaSeguranca: 8500000, provisoes: 150000, investimentos: 0, rendasVitalicias: 0, taxa: 4 };
+  const an = C.analisarCheckUp(ck);
+  assert.equal(an.despesas, 900000);
+  assert.equal(an.capacidade, 300000);
+  assert.equal(Math.round(an.capacidadePct * 100), 25);
+  assert.equal(an.etapa, 'seguranca');
+  assert.equal(an.capitalLiberdade, 270000000); // 9.000 × 12 / 4%
+  assert.equal(C.analisarCheckUp({ ...ck, reservaSeguranca: 100000 }).etapa, 'sobrevivencia');
+  assert.equal(C.analisarCheckUp({ ...ck, dividasAtrasadas: true }).etapa, 'sobrevivencia');
+  assert.equal(C.analisarCheckUp({ ...ck, investimentos: 300000000 }).etapa, 'liberdade');
+  assert.equal(C.capitalLiberdade(900000, 300000, 6), 120000000); // (9.000 − 3.000) × 12 / 6%
+});

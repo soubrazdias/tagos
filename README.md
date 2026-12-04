@@ -1,1 +1,66 @@
-# tagos
+# TAGOS
+
+**Cada real precisa ter um nome.**
+
+TAGOS é um app web para celular (PWA) que leva para o dia a dia o método do livro
+*Mude Seu Bolso, Mude Sua Vida*, de Braz Dias (Investindo Fácil): Check Up Financeiro,
+etiquetas por tipo de despesa, Envelopes Digitais e a Rota do Investidor.
+
+Os dados ficam **só no aparelho** (armazenamento local do navegador). Nada é enviado
+para a internet. Use o backup em arquivo (Ajustes › Baixar backup) para guardar uma cópia.
+
+## O método no app
+
+| Conceito | No TAGOS |
+| --- | --- |
+| Entradas = Receitas | Caem no envelope Recebimento como **dinheiro sem nome** |
+| Saídas = Despesas + Aportes | Toda saída tem etiqueta |
+| Despesas = Gastos + Dívidas | Etiquetas de Fundamentais, Acordos, Consumo, Escolhas e Dívidas |
+| Fundamentais, Acordos, Consumo, Escolhas | Tipo de cada etiqueta (fixa/variável × obrigatória/não) |
+| Rotineiras, Eventuais, Provisionadas | Ritmo de cada etiqueta; Provisionadas têm meta com valor e mês |
+| Capacidade Financeira = Receitas − Despesas | Calculada no Check Up e no mês |
+| Aportes | Etiquetas de sonhos, metas e investimentos, etiquetadas primeiro |
+| Reservas | Reserva de segurança + provisões + investimentos, no Check Up |
+| Pague-se em Primeiro Lugar | "Etiquetar" preenche na ordem Aportes → Fundamentais → Acordos → Consumo → Dívidas → Escolhas |
+| Envelopes Digitais | Recebimento, Aportes, Pagamentos e Conta Corrente, com plano de transferências e conferência com o banco |
+| Recalibragem | Reestruturar Fundamentais, Renegociar Acordos, Reduzir Consumo, Remover Escolhas |
+| VONCAP | Filtro mostrado ao lançar uma Escolha |
+| Cartão de crédito | Não é despesa, é meio de pagamento: a despesa vai para a etiqueta e o valor fica em Pagamentos para a fatura |
+| Rota do Investidor | Sobrevivência, Segurança, Liberdade e Abundância, com Capital de Liberdade a 4%, 5% ou 6% ao ano |
+
+Provisões (IPVA, IPTU, Natal) moram no envelope Pagamentos, numa caixinha própria se quiser,
+porque são despesas com destino certo. No Check Up elas entram em Reservas.
+
+## Como rodar
+
+Não há etapa de build: são arquivos estáticos (HTML, CSS e JavaScript em módulos).
+
+```bash
+python3 -m http.server 8080   # depois abra http://localhost:8080
+npm test                      # testes dos cálculos (Node 20+)
+```
+
+## Publicar no GitHub Pages
+
+Settings › Pages › Build and deployment › Source: **Deploy from a branch**, branch `main`, pasta `/ (root)`.
+O endereço fica `https://<usuario>.github.io/tagos/`. No celular, abra o endereço e use
+"Adicionar à tela de início" para instalar.
+
+A cada publicação, aumente `VERSAO` em `sw.js` (e `TAGOS_VERSAO` em `index.html`) para os
+celulares baixarem a versão nova.
+
+## Estrutura
+
+- `index.html`, `css/app.css`: página e estilos
+- `js/calc.js`: regras do método (funções puras, testadas em `tests/`)
+- `js/store.js`: dados locais, backup e dados de exemplo
+- `js/app.js`: telas, navegação e ações
+- `sw.js`, `manifest.webmanifest`, `icons/`: instalação e uso offline
+
+## Aviso
+
+Ferramenta de educação financeira. Não é recomendação de investimento. O Capital de Liberdade
+é uma estimativa simplificada, em valores de hoje, que não considera impostos, custos nem
+variações do mercado. Investimentos envolvem riscos e podem resultar em perdas.
+
+© Braz Dias · Investindo Fácil. Todos os direitos reservados.

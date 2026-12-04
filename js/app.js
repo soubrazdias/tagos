@@ -1,0 +1,921 @@
+// TAGOS — interface (roteamento por hash, telas e ações).
+import * as C from './calc.js';
+import * as S from './store.js';
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+
+// ---------- formatação ----------
+const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const brl = (c) => fmtBRL.format((c || 0) / 100);
+const brl0 = (c) => 'R$ ' + Math.round((c || 0) / 100).toLocaleString('pt-BR');
+const num = (c) => ((c || 0) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = (x) => Math.round(x * 100) + '%';
+const h = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const nomeMes = (m) => { const [a, mm] = m.split('-').map(Number); return `${MESES[mm - 1][0].toUpperCase()}${MESES[mm - 1].slice(1)} ${a}`; };
+const dataCurta = (d) => { const [a, m, dd] = d.split('-'); return `${dd}/${m}/${a}`; };
+
+const ICONES = {
+  inicio: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  etiquetas: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
+  mais: '<path d="M12 5v14M5 12h14"/>',
+  envelopes: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  checkup: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  config: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  voltar: '<path d="M15 18l-6-6 6-6"/>',
+  lista: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  check: '<path d="M20 6L9 17l-5-5"/>'
+};
+const ic = (n, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[n]}</svg>`;
+
+// ---------- roteamento ----------
+function rota() {
+  const [caminho, qs] = (location.hash.slice(1) || '/inicio').split('?');
+  const partes = caminho.split('/').filter(Boolean);
+  return { tela: partes[0] || 'inicio', arg: partes[1], params: new URLSearchParams(qs || '') };
+}
+function ir(hash) { if (location.hash === hash) render(); else location.hash = hash; }
+
+let mesVisto = C.mesAtual();
+
+function render() {
+  const app = $('#app');
+  const r = rota();
+  fecharFolha();
+  if (!S.iniciado() && !['boas-vindas', 'checkup'].includes(r.tela)) { app.innerHTML = telaBoasVindas(); return; }
+  if (!S.iniciado() && r.tela === 'boas-vindas') { app.innerHTML = telaBoasVindas(); return; }
+  const telas = {
+    inicio: telaInicio, etiquetas: telaEtiquetas, etiqueta: telaEtiqueta, lancar: telaLancar,
+    lancamentos: telaLancamentos, envelopes: telaEnvelopes, checkup: telaCheckUp,
+    recalibrar: telaRecalibrar, config: telaConfig, configurar: telaConfigurarEnvelopes
+  };
+  const fn = telas[r.tela] || telaInicio;
+  const semAbas = ['lancar', 'etiqueta', 'configurar'].includes(r.tela) || (r.tela === 'checkup' && r.arg === 'novo');
+  app.innerHTML = `<main class="tela" id="conteudo">${fn(r)}</main>${semAbas ? '' : abas(r.tela)}`;
+  window.scrollTo(0, 0);
+  const foco = $('[data-autofoco]');
+  if (foco) setTimeout(() => foco.focus(), 50);
+  posRender(r);
+}
+
+function abas(atual) {
+  const a = (id, rot, icone) => `<a href="#/${id}" class="aba ${atual === id ? 'ativa' : ''}" ${atual === id ? 'aria-current="page"' : ''}>${ic(icone)}<span>${rot}</span></a>`;
+  return `<nav class="abas" aria-label="Navegação principal">
+    ${a('inicio', 'Início', 'inicio')}${a('etiquetas', 'Etiquetas', 'etiquetas')}
+    <a href="#/lancar" class="aba-mais" aria-label="Novo lançamento"><span>${ic('mais', 26)}</span></a>
+    ${a('envelopes', 'Envelopes', 'envelopes')}${a('checkup', 'Check Up', 'checkup')}
+  </nav>`;
+}
+
+function topo(titulo, { voltar, direita = '' } = {}) {
+  return `<header class="topo">
+    ${voltar ? `<a href="${voltar}" class="btn-icone" aria-label="Voltar">${ic('voltar')}</a>` : ''}
+    <h1>${titulo}</h1><div class="topo-dir">${direita}</div></header>`;
+}
+
+// ---------- boas-vindas ----------
+function telaBoasVindas() {
+  return `<main class="tela boas-vindas">
+    <div class="marca">TAGOS</div>
+    <h1>Cada real precisa ter um nome.</h1>
+    <p>Organize seu dinheiro com o método do livro <em>Mude Seu Bolso, Mude Sua Vida</em>: Check Up Financeiro, etiquetas, Envelopes Digitais e a Rota do Investidor.</p>
+    <p class="nota">Seus dados ficam só neste aparelho. Nada é enviado para a internet.</p>
+    <div class="pilha">
+      <button class="btn primario" data-acao="comecar">Fazer meu Check Up</button>
+      <button class="btn" data-acao="exemplo">Explorar com dados de exemplo</button>
+      <label class="btn fantasma">Restaurar um backup<input type="file" accept=".json,application/json" data-acao-arquivo="importar" hidden></label>
+    </div>
+  </main>`;
+}
+
+// ---------- Início ----------
+function telaInicio() {
+  const s = S.obter();
+  const mes = C.mesAtual();
+  const livre = C.semNome(s);
+  const saldo = C.saldosEnvelopes(s);
+  const dist = C.planoDistribuicao(s, mes);
+  const res = C.resumoMes(s, mes);
+  const fatura = C.faturaAberta(s);
+  const alertas = [];
+  const estourados = s.etiquetas.filter((e) => !e.arquivada && C.disponivel(s, e.id, mes) < 0);
+  if (estourados.length) alertas.push(`<a class="alerta perigo" href="#/etiquetas"><strong>${estourados.length === 1 ? `${h(estourados[0].nome)} passou do etiquetado` : `${estourados.length} etiquetas passaram do etiquetado`}.</strong> Mova dinheiro de outra etiqueta para cobrir.</a>`);
+  if (livre < 0) alertas.push(`<a class="alerta perigo" href="#/etiquetas"><strong>Você etiquetou ${brl(-livre)} a mais do que tem.</strong> Tire de alguma etiqueta.</a>`);
+  if (dist.plano.length) alertas.push(`<a class="alerta" href="#/envelopes"><strong>Há ${dist.plano.length} transferência${dist.plano.length > 1 ? 's' : ''} entre envelopes a fazer.</strong> Veja a Distribuição do mês.</a>`);
+  const escolhas = s.etiquetas.filter((e) => e.tipo === 'escolha' && !e.arquivada).reduce((t, e) => t + Math.max(0, C.disponivel(s, e.id, mes)), 0);
+  const dias = C.diasRestantesNoMes();
+  if (s.etiquetas.some((e) => e.tipo === 'escolha')) alertas.push(`<div class="alerta suave"><strong>Escolhas: restam ${brl(escolhas)} para ${dias} dia${dias > 1 ? 's' : ''}.</strong> Dá ${brl(Math.floor(escolhas / dias))} por dia.</div>`);
+  const ultimoBk = s.config.ultimoBackup ? (Date.now() - new Date(s.config.ultimoBackup)) / 864e5 : Infinity;
+  if (s.lancamentos.length > 5 && ultimoBk > 30) alertas.push(`<a class="alerta" href="#/config"><strong>Faça um backup.</strong> Seus dados vivem só neste aparelho.</a>`);
+
+  const ck = s.checkups[s.checkups.length - 1];
+  let rotaHtml = `<a class="cartao rota-mini" href="#/checkup/novo"><div class="rotulo">ROTA DO INVESTIDOR</div><p>Faça o Check Up Financeiro para descobrir em que etapa você está.</p></a>`;
+  if (ck) {
+    const an = C.analisarCheckUp({ ...ck, taxa: s.config.taxa });
+    const i = C.ROTA.findIndex((x) => x.id === an.etapa);
+    rotaHtml = `<a class="cartao rota-mini" href="#/checkup"><div class="linha-entre"><div class="rotulo">ROTA DO INVESTIDOR</div><span class="link">ver Check Up</span></div>
+      <div class="degraus">${C.ROTA.map((_, j) => `<span class="${j <= i ? 'feito' : ''}"></span>`).join('')}</div>
+      <p><strong>${C.ROTA[i].nome} Financeira.</strong> Reserva cobre ${an.mesesReserva.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses de despesas.</p></a>`;
+  }
+  const env = (k, cls) => `<a class="env-mini ${cls}" href="#/envelopes"><div class="rotulo">${C.ENVELOPES[k].nome}</div><div class="valor">${brl0(saldo[k])}</div></a>`;
+  return `${topo(nomeMes(mes), { direita: `<a href="#/lancamentos" class="btn-icone" aria-label="Lançamentos">${ic('lista')}</a><a href="#/config" class="btn-icone" aria-label="Ajustes">${ic('config')}</a>` })}
+    <a class="cartao escuro sem-nome" href="#/etiquetas">
+      <div class="rotulo">DINHEIRO SEM NOME</div>
+      <div class="grande ${livre < 0 ? 'neg' : ''}">${brl(livre)}</div>
+      <div class="sub">${livre > 0 ? 'Cada real precisa ter um nome. Toque para etiquetar.' : livre === 0 ? 'Todo o dinheiro tem nome. Muito bem.' : 'Etiquetado a mais do que existe.'}</div>
+    </a>
+    ${receitasRapidas()}
+    <div class="grade2">${env('recebimento', 'recebimento')}${env('aportes', 'aportes')}${env('pagamentos', 'pagamentos')}${env('corrente', 'corrente')}</div>
+    ${fatura > 0 ? `<a class="alerta suave" href="#/envelopes">Cartão de crédito: <strong>${brl(fatura)}</strong> guardados em Pagamentos para a fatura.</a>` : ''}
+    ${alertas.join('')}
+    <section class="cartao">
+      <div class="rotulo">CAPACIDADE FINANCEIRA DO MÊS</div>
+      <div class="linha-entre"><span>Receitas recebidas</span><span>${brl(res.receitas)}</span></div>
+      <div class="linha-entre"><span>Despesas etiquetadas</span><span>− ${brl(res.despPlan)}</span></div>
+      <div class="linha-entre total"><span>Capacidade</span><span>${brl(res.capacidade)}${res.receitas > 0 ? ' · ' + pct(res.capacidade / res.receitas) : ''}</span></div>
+      <div class="linha-entre mini"><span>Aportes etiquetados</span><span>${brl(res.aportePlan)}</span></div>
+    </section>
+    ${rotaHtml}`;
+}
+
+function receitasRapidas() {
+  const s = S.obter();
+  const ck = s.checkups[s.checkups.length - 1];
+  const fontes = (ck && ck.fontes) || [];
+  const mes = C.mesAtual();
+  const pendentes = fontes.filter((f) => f.valor > 0 && !s.lancamentos.some((l) => l.tipo === 'entrada' && l.fonteId === f.id && C.mesDe(l.data) === mes));
+  if (!pendentes.length) return '';
+  return `<div class="chips-linha"><span class="mini">Recebeu?</span>${pendentes.map((f) => `<button class="chip" data-acao="receber" data-fonte="${h(f.id)}">${h(f.nome)} · ${brl0(f.valor)}</button>`).join('')}</div>`;
+}
+
+// ---------- Etiquetas (orçamento) ----------
+function telaEtiquetas(r) {
+  const s = S.obter();
+  if (r.params.get('mes')) mesVisto = r.params.get('mes');
+  const mes = mesVisto;
+  const livre = C.semNome(s);
+  const grupos = C.ORDEM.map((tipo) => {
+    const ets = s.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada);
+    const T = C.TIPOS[tipo];
+    const totEt = ets.reduce((t, e) => t + C.etiquetadoNoMes(s, mes, e.id), 0);
+    const linhas = ets.map((e) => {
+      const et = C.etiquetadoNoMes(s, mes, e.id);
+      const d = C.disponivel(s, e.id, mes);
+      const sug = C.sugestaoMensal(s, e, mes);
+      const tag = e.ritmo !== 'rotineira' ? `<span class="tag ${T.cor}">${C.RITMOS[e.ritmo].nome.toUpperCase()}</span>` : '';
+      const extra = e.meta && e.meta.valor ? `<span class="mini">meta ${brl0(e.meta.valor)}</span>` : e.tipo === 'divida' && e.saldoDevedor ? `<span class="mini">deve ${brl0(e.saldoDevedor)}</span>` : '';
+      return `<button class="linha-et" data-acao="editar-etiquetado" data-id="${e.id}">
+        <span class="nome">${h(e.nome)} ${tag} ${extra}${sug > 0 && livre > 0 ? `<span class="mini falta">falta ${brl0(sug)}</span>` : ''}</span>
+        <span class="num">${num(et)}</span>
+        <span class="num disp ${d < 0 ? 'neg' : d === 0 ? 'zero' : T.cor}">${d === 0 && et > 0 ? 'usado' : num(d)}</span></button>`;
+    }).join('');
+    return `<section class="grupo">
+      <div class="grupo-cab ${T.cor}"><span>${T.nome} <span class="mini">${T.desc}</span></span><span class="num">${num(totEt)}</span><span class="num env">${C.ENVELOPES[T.env].nome}</span></div>
+      ${linhas || `<div class="vazio">Nenhuma etiqueta de ${T.nome.toLowerCase()} ainda.</div>`}
+      <a class="nova-et" href="#/etiqueta/nova?tipo=${tipo}">+ Nova etiqueta</a>
+    </section>`;
+  }).join('');
+  return `${topo('Etiquetas', { direita: `<div class="nav-mes"><a href="#/etiquetas?mes=${C.somaMes(mes, -1)}" class="btn-icone" aria-label="Mês anterior">‹</a><span>${nomeMes(mes).replace(/ (\d{4})/, ' $1')}</span><a href="#/etiquetas?mes=${C.somaMes(mes, 1)}" class="btn-icone" aria-label="Próximo mês">›</a></div>` })}
+    <div class="cartao escuro linha-entre">
+      <div><div class="rotulo">SEM NOME</div><div class="medio ${livre < 0 ? 'neg' : ''}">${brl(livre)}</div></div>
+      ${livre > 0 ? '<button class="btn claro" data-acao="etiquetar-auto">Etiquetar</button>' : ''}
+    </div>
+    <div class="cab-colunas"><span>Ordem: pague-se primeiro</span><span>Etiquetado</span><span>Disponível</span></div>
+    ${grupos}
+    <a class="btn fantasma largo" href="#/recalibrar">Recalibrar orçamento</a>`;
+}
+
+// ---------- editar etiqueta ----------
+function telaEtiqueta(r) {
+  const s = S.obter();
+  const nova = r.arg === 'nova';
+  const e = nova ? { id: '', nome: '', tipo: r.params.get('tipo') || 'consumo', ritmo: 'rotineira', valor: 0 } : s.etiquetas.find((x) => x.id === r.arg);
+  if (!e) return topo('Etiqueta', { voltar: '#/etiquetas' }) + '<p>Etiqueta não encontrada.</p>';
+  const meta = e.meta || {};
+  const opt = (obj, sel) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v.nome} · ${v.desc}</option>`).join('');
+  return `${topo(nova ? 'Nova etiqueta' : 'Editar etiqueta', { voltar: '#/etiquetas' })}
+  <form class="form" data-form="etiqueta" data-id="${e.id}">
+    <label>Nome<input name="nome" value="${h(e.nome)}" required maxlength="40" ${nova ? 'data-autofoco' : ''}></label>
+    <label>Tipo<select name="tipo">${opt(C.TIPOS, e.tipo)}</select></label>
+    <p class="ajuda" id="env-info">Mora no envelope <strong>${C.ENVELOPES[C.TIPOS[e.tipo].env].nome}</strong>.</p>
+    <label>Ritmo<select name="ritmo">${opt(C.RITMOS, e.ritmo)}</select></label>
+    <label data-mostra="normal">Valor por mês<input name="valor" inputmode="decimal" value="${e.valor ? num(e.valor) : ''}" placeholder="0,00"></label>
+    <fieldset data-mostra="meta" class="caixa">
+      <legend>Meta</legend>
+      <label>Valor total<input name="metaValor" inputmode="decimal" value="${meta.valor ? num(meta.valor) : ''}" placeholder="0,00"></label>
+      <label>Até (mês)<input name="metaMes" type="month" value="${h(meta.mes || '')}"></label>
+      <label class="check"><input type="checkbox" name="metaAnual" ${meta.anual ? 'checked' : ''}> Repete todo ano (IPVA, IPTU, Natal)</label>
+      <p class="ajuda">O app divide o que falta pelos meses até a data e sugere quanto etiquetar a cada mês.</p>
+    </fieldset>
+    <label data-mostra="divida">Saldo devedor<input name="saldoDevedor" inputmode="decimal" value="${e.saldoDevedor ? num(e.saldoDevedor) : ''}" placeholder="0,00"></label>
+    <button class="btn primario largo" type="submit">Salvar</button>
+    ${nova ? '' : `<button class="btn fantasma largo" type="button" data-acao="arquivar-etiqueta" data-id="${e.id}">Arquivar etiqueta</button>`}
+  </form>`;
+}
+
+function ajustarFormEtiqueta() {
+  const f = $('form[data-form="etiqueta"]');
+  if (!f) return;
+  const tipo = f.tipo.value, ritmo = f.ritmo.value;
+  const temMeta = ritmo === 'provisionada' || tipo === 'aporte';
+  $('[data-mostra="meta"]', f).hidden = !temMeta;
+  $('[data-mostra="normal"]', f).hidden = ritmo === 'provisionada';
+  $('[data-mostra="divida"]', f).hidden = tipo !== 'divida';
+  $('#env-info').innerHTML = `Mora no envelope <strong>${C.ENVELOPES[C.TIPOS[tipo].env].nome}</strong>. ${C.TIPOS[tipo].recal ? `Na Recalibragem: ${C.TIPOS[tipo].recal}.` : ''}`;
+}
+
+// ---------- Lançar ----------
+let lanc = null;
+function telaLancar(r) {
+  const s = S.obter();
+  const editando = r.arg ? s.lancamentos.find((l) => l.id === r.arg) : null;
+  if (!lanc || lanc._para !== (r.arg || 'novo')) {
+    lanc = editando ? { ...editando } : { tipo: 'saida', valor: 0, etiquetaId: r.params.get('etiqueta') || '', meio: 'debito', data: C.hoje(), descricao: '', envelope: '', de: 'recebimento', para: 'pagamentos' };
+    lanc._para = r.arg || 'novo';
+  }
+  const L = lanc;
+  const seg = (t, rot) => `<button type="button" class="seg ${L.tipo === t ? 'ativo' : ''}" data-acao="lanc-tipo" data-tipo="${t}">${rot}</button>`;
+  const opcoesEt = (permitirVazio) => (permitirVazio ? `<option value="">Sem nome (receita)</option>` : '<option value="">Escolha uma etiqueta</option>') + C.ORDEM.map((tipo) => {
+    const ets = s.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada);
+    if (!ets.length) return '';
+    return `<optgroup label="${C.TIPOS[tipo].nome}">${ets.map((e) => `<option value="${e.id}" ${e.id === L.etiquetaId ? 'selected' : ''}>${h(e.nome)}</option>`).join('')}</optgroup>`;
+  }).join('');
+  const envOpts = (sel) => C.ORDEM_ENV.map((k) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${C.ENVELOPES[k].nome}</option>`).join('');
+  let campos = '';
+  if (L.tipo === 'saida') {
+    const meio = (m, rot) => `<button type="button" class="chip ${L.meio === m ? 'ativo' : ''}" data-acao="lanc-meio" data-meio="${m}">${rot}</button>`;
+    campos = `<label>Etiqueta<select name="etiquetaId" data-campo="etiquetaId" required>${opcoesEt(false)}</select></label>
+      <div id="info-et" class="ajuda"></div>
+      <div class="campo"><span class="rot">Meio de pagamento</span><div class="chips">${meio('debito', 'Débito')}${meio('pix', 'Pix')}${meio('boleto', 'Boleto/débito automático')}${meio('credito', 'Cartão de crédito')}</div></div>
+      ${L.meio === 'credito' ? '<p class="ajuda">Cartão não é despesa, é meio de pagamento. A despesa entra na etiqueta e o mesmo valor fica guardado em Pagamentos para a fatura.</p>' : ''}
+      <div id="voncap"></div>`;
+  } else if (L.tipo === 'entrada') {
+    campos = `<label>Etiqueta<select name="etiquetaId" data-campo="etiquetaId">${opcoesEt(true)}</select></label>
+      <p class="ajuda">Receitas ficam sem nome até você etiquetar. Use uma etiqueta só para reembolsos e estornos.</p>
+      <label>Envelope onde o dinheiro caiu<select name="envelope" data-campo="envelope">${envOpts(L.envelope || 'recebimento')}</select></label>`;
+  } else {
+    campos = `<label>De<select name="de" data-campo="de">${envOpts(L.de)}</select></label>
+      <label>Para<select name="para" data-campo="para">${envOpts(L.para)}</select></label>
+      <p class="ajuda">Transferências mudam só o envelope onde o dinheiro está. As etiquetas continuam iguais.</p>`;
+  }
+  return `${topo(editando ? 'Editar lançamento' : 'Novo lançamento', { voltar: editando ? '#/lancamentos' : '#/inicio' })}
+  <form class="form" data-form="lancamento">
+    <div class="segmentos">${seg('saida', 'Saída')}${seg('entrada', 'Entrada')}${seg('transferencia', 'Transferência')}</div>
+    <label class="valor-grande"><span class="sr">Valor</span><span class="moeda">R$</span><input name="valor" data-campo="valor" inputmode="decimal" placeholder="0,00" value="${L.valor ? num(L.valor) : ''}" ${editando ? '' : 'data-autofoco'} required></label>
+    ${campos}
+    <label>Data<input type="date" name="data" data-campo="data" value="${h(L.data)}" required></label>
+    <label>Descrição<input name="descricao" data-campo="descricao" value="${h(L.descricao)}" maxlength="80" placeholder="opcional"></label>
+    <button class="btn primario largo" type="submit">Salvar lançamento</button>
+    ${editando ? `<button class="btn perigo-fantasma largo" type="button" data-acao="excluir-lancamento" data-id="${editando.id}">Excluir lançamento</button>` : ''}
+  </form>`;
+}
+
+function atualizarInfoLancamento() {
+  const s = S.obter();
+  const f = $('form[data-form="lancamento"]');
+  if (!f || !lanc || lanc.tipo !== 'saida') return;
+  const et = s.etiquetas.find((e) => e.id === lanc.etiquetaId);
+  const info = $('#info-et'), vc = $('#voncap');
+  if (!et) { info.textContent = ''; vc.innerHTML = ''; return; }
+  const T = C.TIPOS[et.tipo];
+  const mes = C.mesDe(lanc.data || C.hoje());
+  let d = C.disponivel(s, et.id, mes);
+  const orig = s.lancamentos.find((l) => l.id === lanc.id);
+  if (orig && orig.etiquetaId === et.id) d += orig.valor;
+  const depois = d - (lanc.valor || 0);
+  info.innerHTML = `<span class="tag ${T.cor}">${T.singular.toUpperCase()}</span> ${T.desc} · envelope <strong>${C.ENVELOPES[T.env].nome}</strong><br>Disponível ${brl(d)}${lanc.valor ? ` · depois deste lançamento: <strong class="${depois < 0 ? 'neg' : ''}">${brl(depois)}</strong>` : ''}`;
+  if (et.tipo === 'escolha') {
+    vc.innerHTML = `<fieldset class="caixa aviso"><legend>É uma Escolha. Passe pelo filtro VONCAP</legend>
+      <div class="grade2 compacta">
+        <label class="check"><input type="checkbox"> <span><strong>Vontade</strong><br><small>Eu quero mesmo isso?</small></span></label>
+        <label class="check"><input type="checkbox"> <span><strong>Necessidade</strong><br><small>Preciso disso agora?</small></span></label>
+        <label class="check"><input type="checkbox" ${depois >= 0 ? 'checked' : ''} disabled> <span><strong>Capacidade</strong><br><small>${depois >= 0 ? 'Cabe na etiqueta.' : 'Não cabe na etiqueta.'}</small></span></label>
+        <label class="check"><input type="checkbox"> <span><strong>Prioridade</strong><br><small>Para o que estou dizendo não?</small></span></label>
+      </div></fieldset>`;
+  } else vc.innerHTML = '';
+}
+
+// ---------- Lançamentos ----------
+function telaLancamentos(r) {
+  const s = S.obter();
+  const mes = r.params.get('mes') || C.mesAtual();
+  const ets = Object.fromEntries(s.etiquetas.map((e) => [e.id, e]));
+  const doMes = s.lancamentos.filter((l) => C.mesDe(l.data) === mes).sort((a, b) => (b.data + b.id).localeCompare(a.data + a.id));
+  const porDia = {};
+  for (const l of doMes) (porDia[l.data] = porDia[l.data] || []).push(l);
+  const linha = (l) => {
+    const et = ets[l.etiquetaId];
+    let titulo, sub, valor, cls;
+    if (l.tipo === 'transferencia') { titulo = l.descricao || 'Transferência'; sub = `${C.ENVELOPES[l.de].nome} → ${C.ENVELOPES[l.para].nome}`; valor = brl(l.valor); cls = 'neutro'; }
+    else if (l.tipo === 'fatura') { titulo = l.descricao || 'Pagamento da fatura'; sub = 'Cartão de crédito · Pagamentos'; valor = '− ' + brl(l.valor); cls = 'neutro'; }
+    else if (l.tipo === 'entrada') { titulo = l.descricao || 'Entrada'; sub = et ? `estorno · ${h(et.nome)}` : (l.origem === 'ajuste' ? 'ajuste de conferência' : l.origem === 'inicial' ? 'saldo inicial' : 'sem nome'); valor = brl(l.valor); cls = l.valor >= 0 ? 'pos' : 'neg'; }
+    else { titulo = l.descricao || (et ? et.nome : 'Saída'); sub = `${et ? h(et.nome) + ' · ' + C.TIPOS[et.tipo].nome : 'sem etiqueta'}${l.meio === 'credito' ? ' · crédito' : ''}`; valor = '− ' + brl(l.valor); cls = ''; }
+    return `<a class="linha-lanc" href="#/lancar/${l.id}"><span><span class="t">${h(titulo)}</span><span class="mini">${sub}</span></span><span class="num ${cls}">${valor}</span></a>`;
+  };
+  return `${topo('Lançamentos', { voltar: '#/inicio', direita: `<div class="nav-mes"><a href="#/lancamentos?mes=${C.somaMes(mes, -1)}" class="btn-icone" aria-label="Mês anterior">‹</a><span>${nomeMes(mes)}</span><a href="#/lancamentos?mes=${C.somaMes(mes, 1)}" class="btn-icone" aria-label="Próximo mês">›</a></div>` })}
+    ${Object.keys(porDia).length ? Object.entries(porDia).map(([d, ls]) => `<div class="dia">${dataCurta(d)}</div><div class="cartao lista">${ls.map(linha).join('')}</div>`).join('') : '<p class="vazio">Nenhum lançamento neste mês.</p>'}`;
+}
+
+// ---------- Envelopes ----------
+function telaEnvelopes() {
+  const s = S.obter();
+  const mes = C.mesAtual();
+  const dist = C.planoDistribuicao(s, mes);
+  const fatura = C.faturaAberta(s);
+  const ult = s.conferencias[s.conferencias.length - 1];
+  const diasConf = ult ? Math.floor((Date.now() - new Date(ult.data)) / 864e5) : null;
+  const plano = dist.plano.length ? dist.plano.map((p, i) => `<div class="passo ${p.para}">
+      <span class="bolinha">${i + 1}</span>
+      <span class="txt"><strong>${C.ENVELOPES[p.de].nome} → ${C.ENVELOPES[p.para].nome}</strong><span class="mini">${p.para === 'aportes' ? 'Pague-se primeiro' : C.ENVELOPES[p.para].desc}</span></span>
+      <span class="num">${brl(p.valor)}</span>
+      <button class="btn pequeno" data-acao="fiz-transferencia" data-de="${p.de}" data-para="${p.para}" data-valor="${p.valor}">Fiz</button></div>`).join('')
+    : `<p class="ok">${ic('check', 18)} Os envelopes estão em ordem com as etiquetas.</p>`;
+  const cartoes = C.ORDEM_ENV.map((k) => `<div class="env-cartao ${k}">
+      <div class="linha-entre"><div><div class="rotulo">${C.ENVELOPES[k].nome}</div><div class="mini">${h(s.bancos[k] || 'conta não definida')}</div></div><div class="medio">${brl(dist.saldo[k])}</div></div>
+      <div class="mini">${C.ENVELOPES[k].desc}${dist.necessario[k] !== dist.saldo[k] ? ` Deveria ter ${brl(dist.necessario[k])}.` : ''}</div></div>`).join('');
+  return `${topo('Envelopes Digitais', { direita: `<a href="#/configurar" class="btn-icone" aria-label="Configurar envelopes">${ic('config')}</a>` })}
+    <section class="cartao">
+      <div class="rotulo">DISTRIBUIÇÃO DO MÊS</div>
+      <p class="mini">Faça estas transferências no seu banco e toque em "Fiz".</p>
+      ${plano}
+      ${dist.descoberto > 0 ? `<p class="alerta perigo">Faltam ${brl(dist.descoberto)} nas contas para cobrir o que foi etiquetado. Confira os saldos ou tire de alguma etiqueta.</p>` : ''}
+    </section>
+    ${cartoes}
+    ${fatura > 0 ? `<section class="cartao"><div class="linha-entre"><div><div class="rotulo">CARTÃO DE CRÉDITO</div><div class="mini">Guardado em Pagamentos para a fatura</div></div><div class="medio">${brl(fatura)}</div></div><button class="btn largo" data-acao="pagar-fatura">Paguei a fatura</button></section>` : ''}
+    <form class="cartao" data-form="conferir">
+      <div class="linha-entre"><div class="rotulo">CONFERIR COM O BANCO</div><span class="mini">${ult ? (diasConf === 0 ? 'última: hoje' : `última: há ${diasConf} dia${diasConf > 1 ? 's' : ''}`) : 'nunca conferido'}</span></div>
+      <div class="conf-cab"><span>Envelope</span><span>No app</span><span>No banco</span></div>
+      ${C.ORDEM_ENV.map((k) => `<div class="conf-linha"><span>${C.ENVELOPES[k].nome}</span><span class="num">${num(dist.saldo[k])}</span><input name="${k}" inputmode="decimal" aria-label="Saldo no banco, ${C.ENVELOPES[k].nome}" placeholder="${num(dist.saldo[k])}"></div>`).join('')}
+      <p class="ajuda">Digite o saldo real de cada conta. Se houver diferença, o app cria um ajuste no dinheiro sem nome. Dinheiro gosta de atenção.</p>
+      <button class="btn largo" type="submit">Conferir</button>
+    </form>`;
+}
+
+function telaConfigurarEnvelopes() {
+  const s = S.obter();
+  const temInicial = s.lancamentos.some((l) => l.origem === 'inicial');
+  return `${topo('Seus envelopes', { voltar: '#/envelopes' })}
+  <form class="form" data-form="configurar">
+    <p>Cada envelope é uma conta ou caixinha de verdade no seu banco. Dê o nome de cada uma${temInicial ? '' : ' e informe o saldo de hoje'}.</p>
+    ${C.ORDEM_ENV.map((k) => `<fieldset class="caixa ${k}"><legend>${C.ENVELOPES[k].nome}</legend>
+      <p class="ajuda">${C.ENVELOPES[k].desc}</p>
+      <label>Conta ou caixinha<input name="banco_${k}" value="${h(s.bancos[k])}" placeholder="ex.: Nubank, caixinha ${C.ENVELOPES[k].nome}" maxlength="40"></label>
+      ${temInicial ? '' : `<label>Saldo hoje<input name="saldo_${k}" inputmode="decimal" placeholder="0,00"></label>`}
+    </fieldset>`).join('')}
+    ${temInicial ? '' : '<p class="ajuda">Os saldos de hoje entram como dinheiro sem nome. Depois é só etiquetar, inclusive o que você já guardou para IPVA, férias ou reserva.</p>'}
+    <button class="btn primario largo" type="submit">Salvar envelopes</button>
+  </form>`;
+}
+
+// ---------- Check Up ----------
+let wiz = null;
+const DESPESAS_PADRAO = {
+  fundamental: ['Moradia (aluguel ou financiamento)', 'Condomínio', 'Luz, água e gás', 'Plano de saúde', 'Escola'],
+  acordo: ['Internet e celular', 'Academia', 'Assinaturas e streaming', 'Cursos'],
+  consumo: ['Mercado', 'Combustível ou transporte', 'Farmácia'],
+  escolha: ['Restaurantes e delivery', 'Lazer', 'Compras pessoais'],
+  divida: []
+};
+
+function novoWizard() {
+  const s = S.obter() || S.estadoVazio();
+  const ck = s.checkups[s.checkups.length - 1];
+  const linhas = {};
+  for (const tipo of C.TIPOS_DESPESA) {
+    const ets = s.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada);
+    linhas[tipo] = ets.length
+      ? ets.map((e) => ({ id: e.id, nome: e.nome, ritmo: e.ritmo, valor: e.valor || 0, meta: e.meta ? { ...e.meta } : null, saldoDevedor: e.saldoDevedor || 0 }))
+      : (s.etiquetas.length ? [] : DESPESAS_PADRAO[tipo].map((n) => ({ id: '', nome: n, ritmo: 'rotineira', valor: 0 })));
+  }
+  return {
+    passo: 1,
+    fontes: ck && ck.fontes ? ck.fontes.map((f) => ({ ...f })) : [{ id: S.novoId('f'), nome: 'Salário', valor: 0 }],
+    linhas,
+    reservaSeguranca: ck ? ck.reservaSeguranca : 0,
+    provisoes: ck ? ck.provisoes : 0,
+    investimentos: ck ? ck.investimentos : 0,
+    dividasAtrasadas: ck ? !!ck.dividasAtrasadas : false,
+    rendasVitalicias: ck ? ck.rendasVitalicias || 0 : 0,
+    custoSonhos: ck ? ck.custoSonhos || 0 : 0
+  };
+}
+
+function wizCheckUp() {
+  const w = wiz;
+  const despTipo = {};
+  for (const t of C.TIPOS_DESPESA) despTipo[t] = w.linhas[t].reduce((s, l) => s + C.equivalenteMensal({ ...l, valor: l.valor }), 0);
+  const dividasSaldo = w.linhas.divida.reduce((s, l) => s + (l.saldoDevedor || 0), 0);
+  return {
+    fontes: w.fontes, entradas: w.fontes.reduce((s, f) => s + (f.valor || 0), 0), despesasPorTipo: despTipo,
+    reservaSeguranca: w.reservaSeguranca, provisoes: w.provisoes, investimentos: w.investimentos, dividasSaldo,
+    dividasAtrasadas: w.dividasAtrasadas, rendasVitalicias: w.rendasVitalicias, custoSonhos: w.custoSonhos
+  };
+}
+
+function telaCheckUp(r) {
+  if (r.arg === 'novo') return telaWizard();
+  const s = S.obter();
+  const ck = s.checkups[s.checkups.length - 1];
+  if (!ck) return `${topo('Check Up Financeiro')}<section class="cartao"><p>O Check Up mostra o ponto de partida: Entradas, Despesas, Reservas Atuais e Capacidade de Poupança.</p><a class="btn primario largo" href="#/checkup/novo">Fazer meu Check Up</a></section>`;
+  return `${topo('Check Up Financeiro', { direita: `<span class="mini">feito em ${dataCurta(ck.data)}</span>` })}
+    ${painelCheckUp(ck, s.config.taxa, true)}
+    <div class="grade2"><a class="btn" href="#/checkup/novo">Novo Check Up</a><a class="btn escuro" href="#/recalibrar">Recalibrar (4 R)</a></div>
+    ${s.checkups.length > 1 ? `<section class="cartao"><div class="rotulo">HISTÓRICO</div>${s.checkups.slice().reverse().map((c) => { const a = C.analisarCheckUp({ ...c, taxa: s.config.taxa }); return `<div class="linha-entre"><span>${dataCurta(c.data)}</span><span>${pct(a.capacidadePct)} de capacidade · ${C.ROTA.find((x) => x.id === a.etapa).nome}</span></div>`; }).join('')}</section>` : ''}`;
+}
+
+function painelCheckUp(ck, taxa, comTaxa) {
+  const an = C.analisarCheckUp({ ...ck, taxa });
+  const iEtapa = C.ROTA.findIndex((x) => x.id === an.etapa);
+  const cores = { fundamental: 'fundamental', acordo: 'acordo', consumo: 'consumo', escolha: 'escolha', divida: 'divida' };
+  const barra = C.TIPOS_DESPESA.map((t) => `<span class="${cores[t]}" style="flex:${ck.despesasPorTipo[t] || 0}"></span>`).join('');
+  const legenda = C.TIPOS_DESPESA.map((t) => `<div class="linha-entre"><span><i class="ponto ${cores[t]}"></i>${C.TIPOS[t].nome}</span><span>${brl0(ck.despesasPorTipo[t])}${an.despesas ? ` · ${pct((ck.despesasPorTipo[t] || 0) / an.despesas)}` : ''}</span></div>`).join('');
+  const passos = C.ROTA.map((e, i) => {
+    const cls = i < iEtapa ? 'feito' : i === iEtapa ? 'atual' : '';
+    let extra = '';
+    if (e.id === 'liberdade') extra = `<div class="progresso"><span style="width:${Math.round(an.progressoLiberdade * 100)}%"></span></div><div class="mini">Capital de Liberdade: ${C.fmtCurto(an.capitalLiberdade)} · ${pct(an.progressoLiberdade)} do caminho</div>`;
+    if (e.id === 'abundancia') extra = `<div class="mini">Para um padrão de vida de ${brl0(an.custoSonhos)} por mês: ${C.fmtCurto(an.capitalAbundancia)}</div>`;
+    return `<div class="rota-passo ${cls}"><span class="bolinha">${i < iEtapa ? '✓' : i + 1}</span><div><strong>${e.nome}${i === iEtapa ? ' · você está aqui' : ''}</strong><div class="mini">${e.desc}</div>${extra}</div></div>`;
+  }).join('');
+  const taxas = C.TAXAS.map((t) => `<button type="button" class="chip ${taxa === t.valor ? 'ativo' : ''}" data-acao="taxa" data-taxa="${t.valor}">${t.nome} ${t.valor}%</button>`).join('');
+  return `<div class="grade2">
+      <div class="kpi"><div class="rotulo">ENTRADAS</div><div class="medio">${brl0(ck.entradas)}</div></div>
+      <div class="kpi"><div class="rotulo">DESPESAS</div><div class="medio">${brl0(an.despesas)}</div></div>
+      <div class="kpi"><div class="rotulo">RESERVAS ATUAIS</div><div class="medio">${brl0(an.reservas)}</div></div>
+      <div class="kpi destaque ${an.capacidade < 0 ? 'ruim' : ''}"><div class="rotulo">CAPACIDADE DE POUPANÇA</div><div class="medio">${brl0(an.capacidade)} · ${pct(an.capacidadePct)}</div></div>
+    </div>
+    <p class="ajuda">Capacidade Financeira = Receitas − Despesas. É o valor que pode virar Aportes.</p>
+    <section class="cartao"><div class="rotulo">PARA ONDE VÃO AS DESPESAS</div><div class="barra" role="img" aria-label="Despesas por tipo">${barra}</div>${legenda}</section>
+    <section class="cartao"><div class="rotulo">RESERVAS ATUAIS</div>
+      <div class="linha-entre"><span>Reserva de segurança</span><span>${brl0(ck.reservaSeguranca)} · ${an.mesesReserva.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses</span></div>
+      <div class="linha-entre"><span>Provisões (despesas futuras)</span><span>${brl0(ck.provisoes)}</span></div>
+      <div class="linha-entre"><span>Investimentos</span><span>${brl0(ck.investimentos)}</span></div>
+      ${ck.dividasSaldo ? `<div class="linha-entre neg"><span>Saldo devedor das dívidas</span><span>${brl0(ck.dividasSaldo)}</span></div>` : ''}
+    </section>
+    <section class="cartao"><div class="rotulo">ROTA DO INVESTIDOR</div>${passos}
+      <p class="proximo"><strong>Próximo passo:</strong> ${C.proximoPasso(an, ck)}</p>
+      ${comTaxa ? `<div class="campo"><span class="rot">Taxa de retirada anual</span><div class="chips">${taxas}</div></div>
+      <p class="aviso-legal">É a porcentagem do patrimônio que você retira por ano para pagar as contas. Quanto menor, mais segura (e maior o patrimônio exigido). <strong>Não é a taxa academicamente recomendada</strong>, mas pode ser usada com cautela. É uma estimativa simplificada, em valores de hoje, que não considera impostos, custos nem variações do mercado. Não é recomendação de investimento. Investimentos envolvem riscos e podem resultar em perdas.</p>` : ''}
+    </section>`;
+}
+
+function telaWizard() {
+  if (!wiz) wiz = novoWizard();
+  const w = wiz;
+  const passos = ['Entradas', 'Despesas', 'Reservas', 'Resultado'];
+  const cab = `<div class="wiz-passos">${passos.map((p, i) => `<span class="${i + 1 === w.passo ? 'atual' : i + 1 < w.passo ? 'feito' : ''}">${i + 1}. ${p}</span>`).join('')}</div>`;
+  let corpo = '';
+  const inp = (path, v, extra = '') => `<input inputmode="decimal" data-wiz="${path}" value="${v ? num(v) : ''}" placeholder="0,00" ${extra}>`;
+  if (w.passo === 1) {
+    corpo = `<p>Quanto entra por mês? Liste todas as fontes de receita, em valor líquido.</p>
+      ${w.fontes.map((f, i) => `<div class="wiz-linha"><input data-wiz="fontes.${i}.nome" value="${h(f.nome)}" aria-label="Nome da receita" maxlength="40">${inp(`fontes.${i}.valor`, f.valor, 'aria-label="Valor mensal"')}<button type="button" class="btn-icone" data-acao="wiz-rem" data-lista="fontes" data-i="${i}" aria-label="Remover">×</button></div>`).join('')}
+      <button type="button" class="btn fantasma" data-acao="wiz-add-fonte">+ Outra receita</button>
+      <div class="wiz-total">Entradas: <strong data-total="entradas"></strong></div>`;
+  } else if (w.passo === 2) {
+    corpo = `<p>Para onde vai o dinheiro? Classifique cada despesa pelo tipo e informe o valor mensal. Despesas Provisionadas (IPVA, IPTU, Natal) recebem o valor total e o mês.</p>
+      ${C.TIPOS_DESPESA.map((tipo) => `<section class="wiz-grupo"><div class="grupo-cab ${C.TIPOS[tipo].cor}"><span>${C.TIPOS[tipo].nome} <span class="mini">${C.TIPOS[tipo].desc}</span></span><strong data-total="${tipo}"></strong></div>
+        ${w.linhas[tipo].map((l, i) => `<div class="wiz-desp">
+          <div class="wiz-linha"><input data-wiz="linhas.${tipo}.${i}.nome" value="${h(l.nome)}" aria-label="Nome da despesa" maxlength="40">${l.ritmo === 'provisionada' ? inp(`linhas.${tipo}.${i}.meta.valor`, l.meta && l.meta.valor, 'aria-label="Valor total"') : inp(`linhas.${tipo}.${i}.valor`, l.valor, 'aria-label="Valor mensal"')}<button type="button" class="btn-icone" data-acao="wiz-rem" data-lista="linhas.${tipo}" data-i="${i}" aria-label="Remover">×</button></div>
+          <div class="wiz-sub"><select data-wiz="linhas.${tipo}.${i}.ritmo" aria-label="Ritmo">${Object.entries(C.RITMOS).map(([k, v]) => `<option value="${k}" ${k === l.ritmo ? 'selected' : ''}>${v.nome}</option>`).join('')}</select>
+          ${l.ritmo === 'provisionada' ? `<input type="month" data-wiz="linhas.${tipo}.${i}.meta.mes" value="${h((l.meta && l.meta.mes) || '')}" aria-label="Mês da despesa"><label class="check"><input type="checkbox" data-wiz="linhas.${tipo}.${i}.meta.anual" ${l.meta && l.meta.anual ? 'checked' : ''}> todo ano</label>` : ''}
+          ${tipo === 'divida' ? `<label class="mini-campo">saldo devedor ${inp(`linhas.${tipo}.${i}.saldoDevedor`, l.saldoDevedor, 'aria-label="Saldo devedor"')}</label>` : ''}</div>
+        </div>`).join('')}
+        <button type="button" class="btn fantasma pequeno" data-acao="wiz-add-desp" data-tipo="${tipo}">+ ${C.TIPOS[tipo].singular}</button></section>`).join('')}
+      <div class="wiz-total">Despesas por mês: <strong data-total="despesas"></strong></div>`;
+  } else if (w.passo === 3) {
+    corpo = `<p>Quanto você já tem guardado hoje? Reservas são investimentos e dinheiro provisionado para algum fim específico.</p>
+      <label>Reserva de segurança (dinheiro para imprevistos)${inp('reservaSeguranca', w.reservaSeguranca)}</label>
+      <label>Provisões (já guardado para IPVA, IPTU, férias…)${inp('provisoes', w.provisoes)}</label>
+      <label>Investimentos de longo prazo${inp('investimentos', w.investimentos)}</label>
+      <label class="check"><input type="checkbox" data-wiz="dividasAtrasadas" ${w.dividasAtrasadas ? 'checked' : ''}> Tenho dívidas em atraso, rotativo do cartão ou cheque especial</label>
+      <details><summary>Para a Rota do Investidor (opcional)</summary>
+        <label>Rendas vitalícias por mês (INSS, previdência vitalícia, pensão)${inp('rendasVitalicias', w.rendasVitalicias)}</label>
+        <label>Padrão de vida dos sonhos por mês (para a Abundância)${inp('custoSonhos', w.custoSonhos)}</label>
+      </details>`;
+  } else {
+    const ck = { ...wizCheckUp(), data: C.hoje() };
+    corpo = painelCheckUp(ck, S.obter() ? S.obter().config.taxa : 4, true);
+  }
+  return `${topo('Check Up Financeiro', { voltar: '#/checkup' })}${cab}
+    <form class="form wiz" data-form="wizard">${corpo}
+      <div class="grade2">${w.passo > 1 ? '<button type="button" class="btn" data-acao="wiz-voltar">Voltar</button>' : '<span></span>'}
+      ${w.passo < 4 ? '<button type="submit" class="btn primario">Continuar</button>' : '<button type="submit" class="btn primario">Salvar Check Up</button>'}</div>
+    </form>`;
+}
+
+function definirCaminho(obj, caminho, valor) {
+  const p = caminho.split('.');
+  let o = obj;
+  for (let i = 0; i < p.length - 1; i++) {
+    if (o[p[i]] == null) o[p[i]] = {};
+    o = o[p[i]];
+  }
+  o[p[p.length - 1]] = valor;
+}
+
+function atualizarTotaisWizard() {
+  if (!wiz) return;
+  const ck = wizCheckUp();
+  const set = (k, v) => { const el = $(`[data-total="${k}"]`); if (el) el.textContent = brl(v); };
+  set('entradas', ck.entradas);
+  let tot = 0;
+  for (const t of C.TIPOS_DESPESA) { set(t, ck.despesasPorTipo[t]); tot += ck.despesasPorTipo[t]; }
+  set('despesas', tot);
+}
+
+function salvarWizard() {
+  const ck = { id: S.novoId('ck'), data: C.hoje(), ...wizCheckUp() };
+  const primeiro = !S.iniciado() || !S.obter().etiquetas.length;
+  S.alterar((s) => {
+    const vistos = new Set();
+    for (const tipo of C.TIPOS_DESPESA) {
+      for (const l of wiz.linhas[tipo]) {
+        if (!l.nome.trim()) continue;
+        const temValor = (l.valor || 0) > 0 || (l.meta && l.meta.valor > 0) || l.id;
+        if (!temValor) continue;
+        const dados = { nome: l.nome.trim(), tipo, ritmo: l.ritmo, valor: l.ritmo === 'provisionada' ? 0 : l.valor || 0, meta: l.ritmo === 'provisionada' ? { valor: (l.meta && l.meta.valor) || 0, mes: (l.meta && l.meta.mes) || C.somaMes(C.mesAtual(), 11), anual: !!(l.meta && l.meta.anual) } : undefined };
+        if (tipo === 'divida') dados.saldoDevedor = l.saldoDevedor || 0;
+        const ex = l.id && s.etiquetas.find((e) => e.id === l.id);
+        if (ex) { Object.assign(ex, dados); if (!dados.meta) delete ex.meta; vistos.add(ex.id); }
+        else { const id = S.novoId('et'); s.etiquetas.push({ id, ...dados }); vistos.add(id); }
+      }
+    }
+    for (const e of s.etiquetas) if (e.tipo !== 'aporte' && !vistos.has(e.id)) e.arquivada = true;
+    if (!s.etiquetas.some((e) => e.tipo === 'aporte')) {
+      const an = C.analisarCheckUp({ ...ck, taxa: s.config.taxa });
+      const cap = Math.max(0, an.capacidade);
+      const reservaFalta = an.mesesReserva < 6;
+      s.etiquetas.unshift(
+        { id: S.novoId('et'), nome: 'Reserva de segurança', tipo: 'aporte', ritmo: 'rotineira', valor: reservaFalta ? Math.round(cap * 0.7 / 100) * 100 : 0 },
+        { id: S.novoId('et'), nome: 'Investimentos', tipo: 'aporte', ritmo: 'rotineira', valor: reservaFalta ? Math.round(cap * 0.3 / 100) * 100 : Math.round(cap / 100) * 100 }
+      );
+    }
+    s.checkups.push(ck);
+  });
+  wiz = null;
+  S.pedirPersistencia();
+  ir(primeiro ? '#/configurar' : '#/checkup');
+  if (primeiro) toast('Check Up salvo. Agora configure seus Envelopes Digitais.');
+  else toast('Check Up salvo.');
+}
+
+// ---------- Recalibrar ----------
+function telaRecalibrar() {
+  const s = S.obter();
+  const ck = s.checkups[s.checkups.length - 1];
+  const entradas = ck ? ck.entradas : 0;
+  const secoes = ['fundamental', 'acordo', 'consumo', 'escolha'].map((tipo) => {
+    const T = C.TIPOS[tipo];
+    const ets = s.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada).sort((a, b) => C.equivalenteMensal(b) - C.equivalenteMensal(a));
+    return `<section class="cartao"><div class="grupo-cab ${T.cor}"><span>${T.recal} ${T.nome}</span></div>
+      <p class="mini">${{ fundamental: 'Mudanças estruturais: moradia, escola, plano de saúde. Demoram, mas liberam muito.', acordo: 'Ligue, negocie, troque de plano. Acordos existem para ser revistos.', consumo: 'Mesmas necessidades, menos gasto: marcas, quantidades, desperdício.', escolha: 'O que não passa no VONCAP sai do orçamento por enquanto.' }[tipo]}</p>
+      ${ets.map((e) => `<label class="recal-linha"><span>${h(e.nome)}${e.ritmo === 'provisionada' ? ' <span class="mini">(mensal equivalente)</span>' : ''}</span>${e.ritmo === 'provisionada' ? `<span class="num">${num(C.equivalenteMensal(e))}</span>` : `<input inputmode="decimal" data-recal="${e.id}" value="${num(e.valor)}" aria-label="Valor mensal de ${h(e.nome)}">`}</label>`).join('') || '<p class="vazio">Nenhuma etiqueta.</p>'}
+    </section>`;
+  }).join('');
+  return `${topo('Recalibragem', { voltar: '#/etiquetas' })}
+    <p>Nem sempre o orçamento vai funcionar 100%, e isso é normal. Ajuste os valores mensais na ordem dos 4 R.</p>
+    <div class="cartao escuro"><div class="linha-entre"><span>Entradas (último Check Up)</span><span>${brl(entradas)}</span></div><div class="linha-entre"><span>Despesas planejadas</span><span data-recal-total></span></div><div class="linha-entre total"><span>Capacidade Financeira</span><span data-recal-cap></span></div></div>
+    ${secoes}
+    <button class="btn primario largo" data-acao="salvar-recal">Salvar novos valores</button>`;
+}
+
+function atualizarRecal() {
+  const el = $('[data-recal-total]');
+  if (!el) return;
+  const s = S.obter();
+  const ck = s.checkups[s.checkups.length - 1];
+  let tot = 0;
+  for (const e of s.etiquetas) {
+    if (e.arquivada || e.tipo === 'aporte') continue;
+    const inp = $(`[data-recal="${e.id}"]`);
+    tot += inp ? C.paraCentavos(inp.value) : C.equivalenteMensal(e);
+  }
+  el.textContent = brl(tot);
+  const cap = (ck ? ck.entradas : 0) - tot;
+  const c = $('[data-recal-cap]');
+  c.textContent = brl(cap);
+  c.classList.toggle('neg', cap < 0);
+}
+
+// ---------- Ajustes ----------
+function telaConfig() {
+  const s = S.obter();
+  return `${topo('Ajustes', { voltar: '#/inicio' })}
+  <form class="form" data-form="config">
+    <label>Seu nome<input name="nome" value="${h(s.config.nome)}" maxlength="40"></label>
+    <button class="btn largo" type="submit">Salvar</button>
+  </form>
+  <section class="cartao"><div class="rotulo">BACKUP</div>
+    <p class="mini">Seus dados ficam só neste aparelho. Guarde um backup de vez em quando (no Drive, no e-mail ou no computador).${s.config.ultimoBackup ? ` Último: ${dataCurta(s.config.ultimoBackup.slice(0, 10))}.` : ''}</p>
+    <button class="btn largo" data-acao="exportar">Baixar backup</button>
+    <label class="btn fantasma largo">Restaurar backup<input type="file" accept=".json,application/json" data-acao-arquivo="importar" hidden></label>
+  </section>
+  <section class="cartao"><div class="rotulo">SOBRE</div>
+    <p class="mini">TAGOS é uma ferramenta de educação financeira baseada no método do livro <em>Mude Seu Bolso, Mude Sua Vida</em>, de Braz Dias (Investindo Fácil). Não é recomendação de investimento.</p>
+    <p class="mini">Versão ${window.TAGOS_VERSAO || ''}</p>
+  </section>
+  <button class="btn perigo-fantasma largo" data-acao="apagar">Apagar todos os dados deste aparelho</button>`;
+}
+
+// ---------- folha (modal) e toast ----------
+function abrirFolha(html) {
+  const f = $('#folha');
+  f.innerHTML = `<div class="folha-fundo" data-acao="fechar-folha"></div><div class="folha-corpo" role="dialog" aria-modal="true">${html}</div>`;
+  f.hidden = false;
+  const foco = $('[data-autofoco]', f) || $('input,button', f);
+  if (foco) setTimeout(() => foco.focus(), 50);
+}
+function fecharFolha() { const f = $('#folha'); if (f) { f.hidden = true; f.innerHTML = ''; } }
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+}
+
+function baixar(nome, texto) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([texto], { type: 'application/json' }));
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// ---------- ações ----------
+const acoes = {
+  comecar() { S.comecarVazio(); wiz = null; ir('#/checkup/novo'); },
+  exemplo() { S.carregarExemplo(); ir('#/inicio'); toast('Dados de exemplo carregados. Apague em Ajustes quando quiser começar.'); },
+  'fechar-folha': fecharFolha,
+  receber(el) {
+    const s = S.obter();
+    const ck = s.checkups[s.checkups.length - 1];
+    const f = ck.fontes.find((x) => x.id === el.dataset.fonte);
+    S.alterar((st) => st.lancamentos.push({ id: S.novoId('l'), tipo: 'entrada', data: C.hoje(), valor: f.valor, envelope: 'recebimento', descricao: f.nome, fonteId: f.id }));
+    toast(`${f.nome} registrado. Agora dê um nome a cada real.`);
+    ir('#/etiquetas');
+  },
+  'etiquetar-auto'() {
+    const s = S.obter();
+    const mes = mesVisto;
+    const { proposta, sobra } = C.propostaEtiquetagem(s, mes);
+    const ets = Object.fromEntries(s.etiquetas.map((e) => [e.id, e]));
+    if (!proposta.length) { toast('Todas as etiquetas já têm o valor planejado. Etiquete o restante manualmente.'); return; }
+    abrirFolha(`<h2>Etiquetar ${brl(C.semNome(s))}</h2><p class="mini">Na ordem pague-se primeiro: Aportes, Fundamentais, Acordos, Consumo, Dívidas e Escolhas.</p>
+      <div class="lista">${proposta.map((p) => `<div class="linha-entre"><span><i class="ponto ${C.TIPOS[ets[p.id].tipo].cor}"></i>${h(ets[p.id].nome)}${p.completo ? '' : ' <span class="mini">(parcial)</span>'}</span><span>${brl(p.valor)}</span></div>`).join('')}</div>
+      ${sobra > 0 ? `<p class="mini">Sobram ${brl(sobra)} sem nome. Dê um destino a eles também, de preferência em Aportes.</p>` : ''}
+      <div class="grade2"><button class="btn" data-acao="fechar-folha">Cancelar</button><button class="btn primario" data-acao="confirmar-etiquetagem">Confirmar</button></div>`);
+    acoes._proposta = { mes, proposta };
+  },
+  'confirmar-etiquetagem'() {
+    const { mes, proposta } = acoes._proposta;
+    S.alterar((s) => {
+      const o = (s.orcamento[mes] = s.orcamento[mes] || {});
+      for (const p of proposta) o[p.id] = (o[p.id] || 0) + p.valor;
+    });
+    fecharFolha();
+    render();
+    toast('Etiquetado. Veja em Envelopes as transferências a fazer.');
+  },
+  'editar-etiquetado'(el) {
+    const s = S.obter();
+    const e = s.etiquetas.find((x) => x.id === el.dataset.id);
+    const mes = mesVisto;
+    const atual = C.etiquetadoNoMes(s, mes, e.id);
+    const sug = C.sugestaoMensal(s, e, mes);
+    abrirFolha(`<h2>${h(e.nome)}</h2><p class="mini">${C.TIPOS[e.tipo].nome} · ${C.RITMOS[e.ritmo].nome} · ${nomeMes(mes)}</p>
+      <form data-form="etiquetado" data-id="${e.id}" class="form">
+        <label>Etiquetado neste mês<input name="valor" inputmode="decimal" value="${num(atual)}" data-autofoco></label>
+        <p class="mini">Disponível: ${brl(C.disponivel(s, e.id, mes))} · Sem nome: ${brl(C.semNome(s))}${sug > 0 ? ` · Sugestão: mais ${brl(sug)}` : ''}</p>
+        ${sug > 0 ? `<button type="button" class="btn fantasma" data-acao="usar-sugestao" data-valor="${atual + sug}">Usar sugestão (${brl(atual + sug)})</button>` : ''}
+        <button type="button" class="btn fantasma" data-acao="mover-dinheiro" data-id="${e.id}">Mover de outra etiqueta</button>
+        <div class="grade2"><a class="btn" href="#/etiqueta/${e.id}">Editar etiqueta</a><button class="btn primario" type="submit">Salvar</button></div>
+        <a class="btn fantasma largo" href="#/lancar?etiqueta=${e.id}">Lançar gasto nesta etiqueta</a>
+      </form>`);
+  },
+  'usar-sugestao'(el) { $('#folha input[name="valor"]').value = num(Number(el.dataset.valor)); },
+  'mover-dinheiro'(el) {
+    const s = S.obter();
+    const mes = mesVisto;
+    const alvo = s.etiquetas.find((x) => x.id === el.dataset.id);
+    const fontes = s.etiquetas.filter((e) => e.id !== alvo.id && !e.arquivada && C.disponivel(s, e.id, mes) > 0);
+    const falta = Math.max(0, -C.disponivel(s, alvo.id, mes));
+    abrirFolha(`<h2>Mover para ${h(alvo.nome)}</h2>
+      <form class="form" data-form="mover" data-para="${alvo.id}">
+        <label>De qual etiqueta?<select name="de">${fontes.map((e) => `<option value="${e.id}">${h(e.nome)} · ${brl(C.disponivel(s, e.id, mes))}</option>`).join('')}</select></label>
+        <label>Valor<input name="valor" inputmode="decimal" value="${falta ? num(falta) : ''}" data-autofoco></label>
+        <p class="mini">Se o dinheiro estiver em outro envelope, a Distribuição do mês vai mostrar a transferência.</p>
+        <button class="btn primario largo" type="submit">Mover</button></form>`);
+  },
+  'arquivar-etiqueta'(el) {
+    if (!confirm('Arquivar esta etiqueta? O histórico de lançamentos continua guardado.')) return;
+    S.alterar((s) => { const e = s.etiquetas.find((x) => x.id === el.dataset.id); e.arquivada = true; });
+    ir('#/etiquetas');
+  },
+  'lanc-tipo'(el) { lerCamposLanc(); lanc.tipo = el.dataset.tipo; if (lanc.tipo === 'entrada' && !lanc._editEt) lanc.etiquetaId = ''; render(); },
+  'lanc-meio'(el) { lerCamposLanc(); lanc.meio = el.dataset.meio; render(); },
+  'excluir-lancamento'(el) {
+    if (!confirm('Excluir este lançamento?')) return;
+    S.alterar((s) => { s.lancamentos = s.lancamentos.filter((l) => l.id !== el.dataset.id); });
+    lanc = null;
+    ir('#/lancamentos');
+  },
+  'fiz-transferencia'(el) {
+    const v = Number(el.dataset.valor);
+    S.alterar((s) => s.lancamentos.push({ id: S.novoId('l'), tipo: 'transferencia', data: C.hoje(), valor: v, de: el.dataset.de, para: el.dataset.para, descricao: 'Distribuição do mês' }));
+    render();
+    toast(`Transferência de ${brl(v)} registrada.`);
+  },
+  'pagar-fatura'() {
+    const f = C.faturaAberta(S.obter());
+    abrirFolha(`<h2>Paguei a fatura</h2><form class="form" data-form="fatura"><label>Valor pago<input name="valor" inputmode="decimal" value="${num(f)}" data-autofoco></label>
+      <p class="mini">Sai do envelope Pagamentos. As despesas já foram contadas nas etiquetas quando você usou o cartão.</p>
+      <button class="btn primario largo" type="submit">Registrar pagamento</button></form>`);
+  },
+  taxa(el) { S.alterar((s) => { s.config.taxa = Number(el.dataset.taxa); }); render(); },
+  'wiz-add-fonte'() { lerWizard(); wiz.fontes.push({ id: S.novoId('f'), nome: '', valor: 0 }); render(); },
+  'wiz-add-desp'(el) { lerWizard(); wiz.linhas[el.dataset.tipo].push({ id: '', nome: '', ritmo: 'rotineira', valor: 0 }); render(); const ins = $$(`[data-wiz^="linhas.${el.dataset.tipo}."][data-wiz$=".nome"]`); if (ins.length) ins[ins.length - 1].focus(); },
+  'wiz-rem'(el) { lerWizard(); const lista = el.dataset.lista.split('.').reduce((o, k) => o[k], wiz); lista.splice(Number(el.dataset.i), 1); render(); },
+  'wiz-voltar'() { lerWizard(); wiz.passo--; render(); },
+  'salvar-recal'() {
+    S.alterar((s) => { for (const inp of $$('[data-recal]')) { const e = s.etiquetas.find((x) => x.id === inp.dataset.recal); e.valor = C.paraCentavos(inp.value); } });
+    toast('Valores recalibrados. Faça um novo Check Up quando quiser registrar a foto nova.');
+    ir('#/etiquetas');
+  },
+  exportar() {
+    baixar(`tagos-backup-${C.hoje()}.json`, S.exportarJSON());
+    S.alterar((s) => { s.config.ultimoBackup = new Date().toISOString(); });
+    toast('Backup baixado.');
+  },
+  apagar() {
+    if (!confirm('Apagar todos os dados do TAGOS neste aparelho? Isso não pode ser desfeito. Baixe um backup antes.')) return;
+    S.apagarTudo();
+    wiz = null; lanc = null;
+    ir('#/boas-vindas');
+  }
+};
+
+function lerCamposLanc() {
+  if (!lanc) return;
+  for (const el of $$('[data-campo]')) {
+    const k = el.dataset.campo;
+    lanc[k] = k === 'valor' ? C.paraCentavos(el.value) : el.value;
+  }
+}
+
+function lerWizard() {
+  if (!wiz) return;
+  for (const el of $$('[data-wiz]')) {
+    const k = el.dataset.wiz;
+    let v;
+    if (el.type === 'checkbox') v = el.checked;
+    else if (el.inputMode === 'decimal') v = C.paraCentavos(el.value);
+    else v = el.value;
+    definirCaminho(wiz, k, v);
+  }
+}
+
+const formularios = {
+  etiqueta(f) {
+    const tipo = f.tipo.value, ritmo = f.ritmo.value;
+    const temMeta = ritmo === 'provisionada' || tipo === 'aporte';
+    const meta = temMeta && (C.paraCentavos(f.metaValor.value) > 0) ? { valor: C.paraCentavos(f.metaValor.value), mes: f.metaMes.value || C.somaMes(C.mesAtual(), 11), anual: f.metaAnual.checked } : undefined;
+    const dados = { nome: f.nome.value.trim(), tipo, ritmo, valor: ritmo === 'provisionada' ? 0 : C.paraCentavos(f.valor.value), meta, saldoDevedor: tipo === 'divida' ? C.paraCentavos(f.saldoDevedor.value) : undefined };
+    if (!dados.nome) return;
+    S.alterar((s) => {
+      const id = f.dataset.id;
+      if (id) { const e = s.etiquetas.find((x) => x.id === id); Object.assign(e, dados); if (!meta) delete e.meta; }
+      else s.etiquetas.push({ id: S.novoId('et'), ...dados });
+    });
+    ir('#/etiquetas');
+  },
+  etiquetado(f) {
+    const v = C.paraCentavos(f.valor.value);
+    S.alterar((s) => { const o = (s.orcamento[mesVisto] = s.orcamento[mesVisto] || {}); o[f.dataset.id] = v; });
+    fecharFolha(); render();
+  },
+  mover(f) {
+    const v = C.paraCentavos(f.valor.value);
+    const de = f.de.value, para = f.dataset.para;
+    if (!de || v <= 0) return;
+    S.alterar((s) => { const o = (s.orcamento[mesVisto] = s.orcamento[mesVisto] || {}); o[de] = (o[de] || 0) - v; o[para] = (o[para] || 0) + v; });
+    fecharFolha(); render(); toast(`${brl(v)} movidos.`);
+  },
+  lancamento() {
+    lerCamposLanc();
+    const L = lanc;
+    if (!L.valor || L.valor <= 0) { toast('Informe o valor.'); return; }
+    if (L.tipo === 'saida' && !L.etiquetaId) { toast('Escolha a etiqueta. Cada real precisa ter um nome.'); return; }
+    if (L.tipo === 'transferencia' && L.de === L.para) { toast('Escolha envelopes diferentes.'); return; }
+    const reg = { id: L.id || S.novoId('l'), tipo: L.tipo, data: L.data, valor: L.valor, descricao: L.descricao.trim() };
+    if (L.tipo === 'saida') Object.assign(reg, { etiquetaId: L.etiquetaId, meio: L.meio });
+    if (L.tipo === 'entrada') Object.assign(reg, { etiquetaId: L.etiquetaId || undefined, envelope: L.envelope || 'recebimento' });
+    if (L.tipo === 'transferencia') Object.assign(reg, { de: L.de, para: L.para });
+    if (L.fonteId) reg.fonteId = L.fonteId;
+    if (L.origem) reg.origem = L.origem;
+    S.alterar((s) => {
+      const i = s.lancamentos.findIndex((x) => x.id === reg.id);
+      if (i >= 0) s.lancamentos[i] = reg; else s.lancamentos.push(reg);
+    });
+    const voltar = L.id ? '#/lancamentos' : '#/inicio';
+    lanc = null;
+    ir(voltar);
+    toast('Lançamento salvo.');
+  },
+  fatura(f) {
+    const v = C.paraCentavos(f.valor.value);
+    if (v <= 0) return;
+    S.alterar((s) => s.lancamentos.push({ id: S.novoId('l'), tipo: 'fatura', data: C.hoje(), valor: v, envelope: 'pagamentos', descricao: 'Pagamento da fatura' }));
+    fecharFolha(); render();
+  },
+  conferir(f) {
+    const s = S.obter();
+    const saldo = C.saldosEnvelopes(s);
+    let ajustes = 0;
+    S.alterar((st) => {
+      for (const k of C.ORDEM_ENV) {
+        if (f[k].value.trim() === '') continue;
+        const banco = C.paraCentavos(f[k].value);
+        const dif = banco - saldo[k];
+        if (dif !== 0) { st.lancamentos.push({ id: S.novoId('l'), tipo: 'entrada', data: C.hoje(), valor: dif, envelope: k, descricao: `Ajuste de conferência (${C.ENVELOPES[k].nome})`, origem: 'ajuste' }); ajustes++; }
+      }
+      st.conferencias.push({ data: new Date().toISOString() });
+    });
+    render();
+    toast(ajustes ? `${ajustes} ajuste${ajustes > 1 ? 's' : ''} criado${ajustes > 1 ? 's' : ''}. A diferença foi para o dinheiro sem nome.` : 'Tudo bate com o banco.');
+  },
+  configurar(f) {
+    S.alterar((s) => {
+      for (const k of C.ORDEM_ENV) {
+        s.bancos[k] = f[`banco_${k}`].value.trim();
+        const campo = f[`saldo_${k}`];
+        if (campo) {
+          const v = C.paraCentavos(campo.value);
+          if (v) s.lancamentos.push({ id: S.novoId('l'), tipo: 'entrada', data: C.hoje(), valor: v, envelope: k, descricao: 'Saldo inicial', origem: 'inicial' });
+        }
+      }
+    });
+    ir('#/etiquetas');
+    toast('Envelopes prontos. Agora dê um nome a cada real.');
+  },
+  wizard() {
+    lerWizard();
+    if (wiz.passo < 4) { wiz.passo++; render(); return; }
+    salvarWizard();
+  },
+  config(f) { S.alterar((s) => { s.config.nome = f.nome.value.trim(); }); toast('Salvo.'); }
+};
+
+function posRender(r) {
+  if (r.tela === 'etiqueta') ajustarFormEtiqueta();
+  if (r.tela === 'lancar') atualizarInfoLancamento();
+  if (r.tela === 'checkup' && r.arg === 'novo') atualizarTotaisWizard();
+  if (r.tela === 'recalibrar') atualizarRecal();
+}
+
+// ---------- eventos ----------
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-acao]');
+  if (!el || !acoes[el.dataset.acao]) return;
+  e.preventDefault();
+  acoes[el.dataset.acao](el, e);
+});
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest('form[data-form]');
+  if (!f || !formularios[f.dataset.form]) return;
+  e.preventDefault();
+  formularios[f.dataset.form](f);
+});
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.wiz) { lerWizard(); atualizarTotaisWizard(); }
+  if (t.dataset.campo) { lerCamposLanc(); atualizarInfoLancamento(); }
+  if (t.dataset.recal) atualizarRecal();
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.closest('form[data-form="etiqueta"]')) ajustarFormEtiqueta();
+  if (t.dataset.campo === 'etiquetaId') { lerCamposLanc(); atualizarInfoLancamento(); }
+  if (t.dataset.wiz && /\.ritmo$/.test(t.dataset.wiz)) { lerWizard(); render(); }
+  if (t.dataset.acaoArquivo === 'importar' && t.files[0]) {
+    t.files[0].text().then((txt) => {
+      try { S.importarJSON(txt); toast('Backup restaurado.'); ir('#/inicio'); }
+      catch (err) { toast(err.message || 'Não foi possível ler o arquivo.'); }
+    });
+  }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharFolha(); });
+window.addEventListener('hashchange', () => {
+  const r = rota();
+  if (r.tela !== 'lancar') lanc = null;
+  if (!(r.tela === 'checkup' && r.arg === 'novo')) wiz = null;
+  render();
+});
+
+render();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}

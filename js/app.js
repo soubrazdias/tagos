@@ -83,6 +83,7 @@ function telaBoasVindas() {
     <p class="nota">Seus dados ficam só neste aparelho. Nada é enviado para a internet.</p>
     <div class="pilha">
       <button class="btn primario" data-acao="comecar">Fazer meu Check Up</button>
+      <button class="btn" data-acao="entrar">Entrar no app</button>
       <button class="btn" data-acao="exemplo">Explorar com dados de exemplo</button>
       <label class="btn fantasma">Restaurar um backup<input type="file" accept=".json,application/json" data-acao-arquivo="importar" hidden></label>
     </div>
@@ -116,7 +117,7 @@ function telaInicio() {
     const i = C.ROTA.findIndex((x) => x.id === an.etapa);
     rotaHtml = `<a class="cartao rota-mini" href="#/checkup"><div class="linha-entre"><div class="rotulo">ROTA DO INVESTIDOR</div><span class="link">ver Check Up</span></div>
       <div class="degraus">${C.ROTA.map((_, j) => `<span class="${j <= i ? 'feito' : ''}"></span>`).join('')}</div>
-      <p><strong>${C.ROTA[i].nome} Financeira.</strong> Reserva cobre ${an.mesesReserva.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses de despesas.</p></a>`;
+      <p><strong>${C.ROTA[i].nome} Financeira.</strong> O total investido cobre ${an.mesesReserva.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses de despesas (meta da Reserva: ${an.mesesMeta}).</p></a>`;
   }
   const env = (k, cls) => `<a class="env-mini ${cls}" href="#/envelopes"><div class="rotulo">${C.ENVELOPES[k].nome}</div><div class="valor">${brl0(saldo[k])}</div></a>`;
   return `${topo(nomeMes(mes), { direita: `<a href="#/lancamentos" class="btn-icone" aria-label="Lançamentos">${ic('lista')}</a><a href="#/config" class="btn-icone" aria-label="Ajustes">${ic('config')}</a>` })}
@@ -126,6 +127,10 @@ function telaInicio() {
       <div class="grande ${livre < 0 ? 'neg' : ''}">${brl(livre)}</div>
       <div class="sub">${livre > 0 ? 'Cada real precisa ter um nome. Toque para etiquetar.' : livre === 0 ? 'Todo o dinheiro tem nome. Muito bem.' : 'Etiquetado a mais do que existe.'}</div>
     </a>
+    ${s.etiquetas.length ? '' : `<section class="cartao"><div class="rotulo">COMECE POR AQUI</div>
+      <a class="linha-entre" href="#/checkup/novo"><span><strong>1. Check Up Financeiro</strong><br><span class="mini">Mapeia entradas e despesas e já cria suas etiquetas.</span></span><span>›</span></a>
+      <a class="linha-entre" href="#/configurar"><span><strong>2. Envelopes Digitais</strong><br><span class="mini">Diga quais contas são seus 4 envelopes e os saldos de hoje.</span></span><span>›</span></a>
+      <a class="linha-entre" href="#/etiquetas"><span><strong>Ou crie as etiquetas à mão</strong><br><span class="mini">Sem Check Up, direto no orçamento.</span></span><span>›</span></a></section>`}
     ${receitasRapidas()}
     <div class="grade2">${env('recebimento', 'recebimento')}${env('aportes', 'aportes')}${env('pagamentos', 'pagamentos')}${env('corrente', 'corrente')}</div>
     ${fatura > 0 ? `<a class="alerta suave" href="#/envelopes">Cartão de crédito: <strong>${brl(fatura)}</strong> guardados em Pagamentos para a fatura.</a>` : ''}
@@ -393,9 +398,8 @@ function novoWizard() {
     passo: 1,
     fontes: ck && ck.fontes ? ck.fontes.map((f) => ({ ...f })) : [{ id: S.novoId('f'), nome: 'Salário', valor: 0 }],
     linhas,
-    reservaSeguranca: ck ? ck.reservaSeguranca : 0,
-    provisoes: ck ? ck.provisoes : 0,
-    investimentos: ck ? ck.investimentos : 0,
+    mesesMeta: ck && ck.mesesMeta ? ck.mesesMeta : 6,
+    totalInvestido: ck ? C.totalInvestido(ck) : 0,
     dividasAtrasadas: ck ? !!ck.dividasAtrasadas : false,
     rendasVitalicias: ck ? ck.rendasVitalicias || 0 : 0,
     custoSonhos: ck ? ck.custoSonhos || 0 : 0
@@ -409,7 +413,7 @@ function wizCheckUp() {
   const dividasSaldo = w.linhas.divida.reduce((s, l) => s + (l.saldoDevedor || 0), 0);
   return {
     fontes: w.fontes, entradas: w.fontes.reduce((s, f) => s + (f.valor || 0), 0), despesasPorTipo: despTipo,
-    reservaSeguranca: w.reservaSeguranca, provisoes: w.provisoes, investimentos: w.investimentos, dividasSaldo,
+    mesesMeta: w.mesesMeta, totalInvestido: w.totalInvestido, dividasSaldo,
     dividasAtrasadas: w.dividasAtrasadas, rendasVitalicias: w.rendasVitalicias, custoSonhos: w.custoSonhos
   };
 }
@@ -448,9 +452,10 @@ function painelCheckUp(ck, taxa, comTaxa) {
     <p class="ajuda">Capacidade Financeira = Receitas − Despesas. É o valor que pode virar Aportes.</p>
     <section class="cartao"><div class="rotulo">PARA ONDE VÃO AS DESPESAS</div><div class="barra" role="img" aria-label="Despesas por tipo">${barra}</div>${legenda}</section>
     <section class="cartao"><div class="rotulo">RESERVAS ATUAIS</div>
-      <div class="linha-entre"><span>Reserva de segurança</span><span>${brl0(ck.reservaSeguranca)} · ${an.mesesReserva.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses</span></div>
-      <div class="linha-entre"><span>Provisões (despesas futuras)</span><span>${brl0(ck.provisoes)}</span></div>
-      <div class="linha-entre"><span>Investimentos</span><span>${brl0(ck.investimentos)}</span></div>
+      <div class="linha-entre"><span>Total investido hoje</span><span>${brl0(an.patrimonio)} · ${an.mesesReserva.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses</span></div>
+      <div class="linha-entre"><span>Meta da Reserva de Segurança</span><span>${an.mesesMeta} meses × ${brl0(an.despesas)} = ${brl0(an.metaReserva)}</span></div>
+      <div class="progresso"><span style="width:${Math.round(an.progressoReserva * 100)}%"></span></div>
+      <div class="mini">${an.progressoReserva >= 1 ? 'Reserva de Segurança completa.' : `Faltam ${brl0(an.metaReserva - an.patrimonio)} para completar a Reserva de Segurança.`}</div>
       ${ck.dividasSaldo ? `<div class="linha-entre neg"><span>Saldo devedor das dívidas</span><span>${brl0(ck.dividasSaldo)}</span></div>` : ''}
     </section>
     <section class="cartao"><div class="rotulo">ROTA DO INVESTIDOR</div>${passos}
@@ -484,10 +489,11 @@ function telaWizard() {
         <button type="button" class="btn fantasma pequeno" data-acao="wiz-add-desp" data-tipo="${tipo}">+ ${C.TIPOS[tipo].singular}</button></section>`).join('')}
       <div class="wiz-total">Despesas por mês: <strong data-total="despesas"></strong></div>`;
   } else if (w.passo === 3) {
-    corpo = `<p>Quanto você já tem guardado hoje? Reservas são investimentos e dinheiro provisionado para algum fim específico.</p>
-      <label>Reserva de segurança (dinheiro para imprevistos)${inp('reservaSeguranca', w.reservaSeguranca)}</label>
-      <label>Provisões (já guardado para IPVA, IPTU, férias…)${inp('provisoes', w.provisoes)}</label>
-      <label>Investimentos de longo prazo${inp('investimentos', w.investimentos)}</label>
+    corpo = `<p>A Reserva de Segurança protege você dos imprevistos. Quantos meses de despesas você quer ter guardados?</p>
+      <label>Meses de despesas na Reserva de Segurança<select data-wiz="mesesMeta">${[3, 6, 9, 12, 18, 24].map((m) => `<option value="${m}" ${m === w.mesesMeta ? 'selected' : ''}>${m} meses${m === 6 ? ' (mínimo recomendado)' : ''}</option>`).join('')}</select></label>
+      <p class="ajuda">A Rota do Investidor sugere de 6 a 18 meses, conforme a estabilidade da sua renda.</p>
+      <label>Quanto você tem investido hoje, no total?${inp('totalInvestido', w.totalInvestido)}</label>
+      <p class="ajuda">Some tudo: poupança, CDB, Tesouro, fundos, ações, previdência. O app compara esse total com a meta da Reserva para ver se você está em Sobrevivência ou em Segurança Financeira.</p>
       <label class="check"><input type="checkbox" data-wiz="dividasAtrasadas" ${w.dividasAtrasadas ? 'checked' : ''}> Tenho dívidas em atraso, rotativo do cartão ou cheque especial</label>
       <details><summary>Para a Rota do Investidor (opcional)</summary>
         <label>Rendas vitalícias por mês (INSS, previdência vitalícia, pensão)${inp('rendasVitalicias', w.rendasVitalicias)}</label>
@@ -545,7 +551,7 @@ function salvarWizard() {
     if (!s.etiquetas.some((e) => e.tipo === 'aporte')) {
       const an = C.analisarCheckUp({ ...ck, taxa: s.config.taxa });
       const cap = Math.max(0, an.capacidade);
-      const reservaFalta = an.mesesReserva < 6;
+      const reservaFalta = an.patrimonio < an.metaReserva;
       s.etiquetas.unshift(
         { id: S.novoId('et'), nome: 'Reserva de segurança', tipo: 'aporte', ritmo: 'rotineira', valor: reservaFalta ? Math.round(cap * 0.7 / 100) * 100 : 0 },
         { id: S.novoId('et'), nome: 'Investimentos', tipo: 'aporte', ritmo: 'rotineira', valor: reservaFalta ? Math.round(cap * 0.3 / 100) * 100 : Math.round(cap / 100) * 100 }
@@ -648,6 +654,7 @@ function baixar(nome, texto) {
 // ---------- ações ----------
 const acoes = {
   comecar() { S.comecarVazio(); wiz = null; ir('#/checkup/novo'); },
+  entrar() { S.comecarVazio(); ir('#/inicio'); },
   exemplo() { S.carregarExemplo(); ir('#/inicio'); toast('Dados de exemplo carregados. Apague em Ajustes quando quiser começar.'); },
   'fechar-folha': fecharFolha,
   receber(el) {
@@ -780,6 +787,7 @@ function lerWizard() {
     let v;
     if (el.type === 'checkbox') v = el.checked;
     else if (el.inputMode === 'decimal') v = C.paraCentavos(el.value);
+    else if (k === 'mesesMeta') v = Number(el.value);
     else v = el.value;
     definirCaminho(wiz, k, v);
   }

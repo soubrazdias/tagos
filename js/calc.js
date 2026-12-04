@@ -239,19 +239,26 @@ export function equivalenteMensal(et, mes = mesAtual()) {
 }
 
 // Etiquetar automaticamente na ordem Pague-se Primeiro até o dinheiro sem nome acabar.
+// 1ª passada: cada etiqueta recebe o valor mensal do plano (Escolhas incluídas).
+// 2ª passada: o que falta para as metas (ex.: provisão atrasada) recebe o que sobrar.
 export function propostaEtiquetagem(state, mes) {
   let livre = semNome(state);
-  const proposta = [];
-  for (const tipo of ORDEM) {
-    for (const et of state.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada)) {
-      if (livre <= 0) break;
-      const s = sugestaoMensal(state, et, mes);
-      if (s <= 0) continue;
-      const v = Math.min(s, livre);
-      proposta.push({ id: et.id, valor: v, completo: v === s });
-      livre -= v;
-    }
+  const ets = ORDEM.flatMap((tipo) => state.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada));
+  const dado = {};
+  const sug = {};
+  for (const et of ets) sug[et.id] = sugestaoMensal(state, et, mes);
+  for (const et of ets) {
+    if (livre <= 0) break;
+    const plano = Math.max(0, equivalenteMensal(et, mes) - etiquetadoNoMes(state, mes, et.id));
+    const v = Math.min(sug[et.id], plano, livre);
+    if (v > 0) { dado[et.id] = v; livre -= v; }
   }
+  for (const et of ets) {
+    if (livre <= 0) break;
+    const v = Math.min(sug[et.id] - (dado[et.id] || 0), livre);
+    if (v > 0) { dado[et.id] = (dado[et.id] || 0) + v; livre -= v; }
+  }
+  const proposta = ets.filter((e) => dado[e.id] > 0).map((e) => ({ id: e.id, valor: dado[e.id], completo: dado[e.id] >= sug[e.id] }));
   return { proposta, sobra: livre };
 }
 
@@ -283,27 +290,35 @@ export function capitalLiberdade(custoMensal, rendasVitalicias, taxaPct) {
   return Math.round((precisa * 12) / (taxaPct / 100));
 }
 
-// ck: { entradas, despesasPorTipo{...}, reservaSeguranca, provisoes, investimentos, dividasSaldo,
-//       dividasAtrasadas(bool), rendasVitalicias, custoSonhos, taxa }
+// ck: { entradas, despesasPorTipo{...}, mesesMeta (meses de despesas desejados na Reserva de
+//       Segurança), totalInvestido, dividasSaldo, dividasAtrasadas(bool), rendasVitalicias, custoSonhos, taxa }
+// Check Ups antigos (reservaSeguranca + provisoes + investimentos) continuam funcionando.
+export function totalInvestido(ck) {
+  if (ck.totalInvestido != null) return ck.totalInvestido;
+  return (ck.reservaSeguranca || 0) + (ck.provisoes || 0) + (ck.investimentos || 0);
+}
+
 export function analisarCheckUp(ck) {
   const despesas = TIPOS_DESPESA.reduce((t, k) => t + (ck.despesasPorTipo[k] || 0), 0);
   const capacidade = ck.entradas - despesas;
   const capacidadePct = ck.entradas > 0 ? capacidade / ck.entradas : 0;
-  const reservas = (ck.reservaSeguranca || 0) + (ck.provisoes || 0) + (ck.investimentos || 0);
-  const mesesReserva = despesas > 0 ? (ck.reservaSeguranca || 0) / despesas : 0;
-  const patrimonio = (ck.reservaSeguranca || 0) + (ck.investimentos || 0);
+  const total = totalInvestido(ck);
+  const mesesMeta = ck.mesesMeta || 6;
+  const metaReserva = mesesMeta * despesas;
+  const mesesReserva = despesas > 0 ? total / despesas : 0;
   const taxa = ck.taxa || 4;
   const capLib = capitalLiberdade(despesas, ck.rendasVitalicias, taxa);
   const custoSonhos = ck.custoSonhos > 0 ? ck.custoSonhos : Math.round(despesas * 1.5);
   const capAbund = capitalLiberdade(custoSonhos, ck.rendasVitalicias, taxa);
   let etapa = 'seguranca';
-  if (mesesReserva < 6 || ck.dividasAtrasadas) etapa = 'sobrevivencia';
-  else if (capAbund > 0 && patrimonio >= capAbund) etapa = 'abundancia';
-  else if (patrimonio >= capLib) etapa = 'liberdade';
+  if (total < metaReserva || ck.dividasAtrasadas) etapa = 'sobrevivencia';
+  else if (capAbund > 0 && total >= capAbund) etapa = 'abundancia';
+  else if (total >= capLib) etapa = 'liberdade';
   return {
-    despesas, capacidade, capacidadePct, reservas, mesesReserva, patrimonio,
+    despesas, capacidade, capacidadePct, reservas: total, patrimonio: total,
+    mesesMeta, metaReserva, mesesReserva, progressoReserva: metaReserva > 0 ? Math.min(1, total / metaReserva) : 1,
     capitalLiberdade: capLib, capitalAbundancia: capAbund, custoSonhos,
-    progressoLiberdade: capLib > 0 ? Math.min(1, patrimonio / capLib) : 1,
+    progressoLiberdade: capLib > 0 ? Math.min(1, total / capLib) : 1,
     etapa
   };
 }
@@ -313,8 +328,8 @@ export function proximoPasso(an, ck) {
   if (an.capacidade < 0) return 'Suas despesas passam das entradas. Comece pela Recalibragem: Reestruturar, Renegociar, Reduzir, Remover.';
   if (ck.dividasAtrasadas) return 'Priorize sair das dívidas em atraso ou do rotativo antes de investir.';
   if (an.etapa === 'sobrevivencia') {
-    const falta = Math.max(0, 6 * an.despesas - (ck.reservaSeguranca || 0));
-    return `Construa a reserva de segurança: faltam cerca de ${fmtCurto(falta)} para 6 meses de despesas.`;
+    const falta = Math.max(0, an.metaReserva - an.patrimonio);
+    return `Construa a Reserva de Segurança: faltam cerca de ${fmtCurto(falta)} para ${an.mesesMeta} meses de despesas.`;
   }
   if (an.etapa === 'seguranca') return `Direcione os Aportes para acumular patrimônio. Faltam ${fmtCurto(Math.max(0, an.capitalLiberdade - an.patrimonio))} para o Capital de Liberdade.`;
   if (an.etapa === 'liberdade') return 'Seu patrimônio cobre as despesas. A prioridade passa a incluir a preservação do patrimônio.';

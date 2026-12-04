@@ -93,15 +93,33 @@ test('etiquetagem automática respeita pague-se primeiro', () => {
 });
 
 test('Check Up e Rota do Investidor', () => {
-  const ck = { entradas: 1200000, despesasPorTipo: { fundamental: 420000, acordo: 90000, consumo: 170000, escolha: 140000, divida: 80000 }, reservaSeguranca: 8500000, provisoes: 150000, investimentos: 0, rendasVitalicias: 0, taxa: 4 };
+  const ck = { entradas: 1200000, despesasPorTipo: { fundamental: 420000, acordo: 90000, consumo: 170000, escolha: 140000, divida: 80000 }, mesesMeta: 6, totalInvestido: 8500000, rendasVitalicias: 0, taxa: 4 };
   const an = C.analisarCheckUp(ck);
   assert.equal(an.despesas, 900000);
   assert.equal(an.capacidade, 300000);
   assert.equal(Math.round(an.capacidadePct * 100), 25);
   assert.equal(an.etapa, 'seguranca');
   assert.equal(an.capitalLiberdade, 270000000); // 9.000 × 12 / 4%
-  assert.equal(C.analisarCheckUp({ ...ck, reservaSeguranca: 100000 }).etapa, 'sobrevivencia');
+  assert.equal(C.analisarCheckUp({ ...ck, totalInvestido: 100000 }).etapa, 'sobrevivencia');
+  // meta de 12 meses: 85 mil não cobre 12 × 9 mil = 108 mil
+  assert.equal(C.analisarCheckUp({ ...ck, mesesMeta: 12 }).etapa, 'sobrevivencia');
+  assert.equal(C.analisarCheckUp({ ...ck, mesesMeta: 12 }).metaReserva, 10800000);
+  // Check Up antigo continua válido
+  assert.equal(C.totalInvestido({ reservaSeguranca: 100, provisoes: 50, investimentos: 25 }), 175);
   assert.equal(C.analisarCheckUp({ ...ck, dividasAtrasadas: true }).etapa, 'sobrevivencia');
-  assert.equal(C.analisarCheckUp({ ...ck, investimentos: 300000000 }).etapa, 'liberdade');
+  assert.equal(C.analisarCheckUp({ ...ck, totalInvestido: 300000000 }).etapa, 'liberdade');
   assert.equal(C.capitalLiberdade(900000, 300000, 6), 120000000); // (9.000 − 3.000) × 12 / 6%
+});
+
+test('provisão atrasada não deixa as Escolhas sem dinheiro', () => {
+  const s = base();
+  s.etiquetas = [
+    { id: 'i', nome: 'IPVA', tipo: 'fundamental', ritmo: 'provisionada', valor: 0, meta: { valor: 240000, mes: '2027-01', anual: true } },
+    { id: 'e', nome: 'Lazer', tipo: 'escolha', ritmo: 'rotineira', valor: 50000 }
+  ];
+  s.lancamentos.push({ id: '1', tipo: 'entrada', data: '2026-12-05', valor: 70000 });
+  const { proposta } = C.propostaEtiquetagem(s, '2026-12');
+  const v = Object.fromEntries(proposta.map((p) => [p.id, p.valor]));
+  assert.equal(v.i, 20000); // 1ª passada: 2.400 / 12; 2ª passada: sobra 0
+  assert.equal(v.e, 50000);
 });

@@ -148,7 +148,7 @@ export function carregarExemplo() {
     id: novoId('ck'), data: d(1),
     entradas: r(12000),
     despesasPorTipo: { fundamental: r(4200), acordo: r(900), consumo: r(1700), escolha: r(1400), divida: r(800) },
-    reservaSeguranca: r(85000), provisoes: r(1500), investimentos: r(0), dividasSaldo: r(21600),
+    mesesMeta: 6, totalInvestido: r(86500), dividasSaldo: r(21600),
     dividasAtrasadas: false, rendasVitalicias: 0, custoSonhos: 0, taxa: 4
   });
   estado = s;

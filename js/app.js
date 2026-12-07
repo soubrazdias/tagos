@@ -718,7 +718,9 @@ function telaRecalibrar() {
     const ets = s.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada).sort((a, b) => C.equivalenteMensal(b) - C.equivalenteMensal(a));
     return `<section class="cartao"><div class="grupo-cab cab-unica ${T.cor}"><span>${T.recal} ${T.nome}</span></div>
       <p class="mini">${{ fundamental: 'Mudanças estruturais: moradia, escola, plano de saúde. Demoram, mas liberam muito.', acordo: 'Ligue, negocie, troque de plano. Acordos existem para ser revistos.', consumo: 'Mesmas necessidades, menos gasto: marcas, quantidades, desperdício.', escolha: 'O que não passa no VONCAP sai do orçamento por enquanto.' }[tipo]}</p>
-      ${ets.map((e) => `<label class="recal-linha"><span>${h(e.nome)}${e.ritmo === 'programada' ? ' <span class="mini">(mensal equivalente)</span>' : ''}</span>${e.ritmo === 'programada' ? `<span class="num">${num(C.equivalenteMensal(e))}</span>` : `<input inputmode="decimal" data-recal="${e.id}" value="${num(e.valor)}" aria-label="Valor mensal de ${h(e.nome)}">`}</label>`).join('') || '<p class="vazio">Nenhuma etiqueta.</p>'}
+      ${ets.map((e) => e.ritmo === 'programada' && e.meta
+        ? `<label class="recal-linha"><span>${h(e.nome)}<span class="mini" style="display:block">${e.meta.anual ? 'valor por ano' : 'valor total da meta'} · <span data-recal-eq="${e.id}">${num(C.equivalenteMensal(e))}</span>/mês</span></span><input inputmode="decimal" data-recal-meta="${e.id}" value="${num(e.meta.valor)}" aria-label="Valor da meta de ${h(e.nome)}"></label>`
+        : `<label class="recal-linha"><span>${h(e.nome)}</span><input inputmode="decimal" data-recal="${e.id}" value="${num(e.valor)}" aria-label="Valor mensal de ${h(e.nome)}"></label>`).join('') || '<p class="vazio">Nenhuma etiqueta.</p>'}
     </section>`;
   }).join('');
   return `${topo('Recalibragem', { voltar: '#/etiquetas' })}
@@ -737,7 +739,12 @@ function atualizarRecal() {
   for (const e of s.etiquetas) {
     if (e.arquivada || e.tipo === 'aporte') continue;
     const inp = $(`[data-recal="${e.id}"]`);
-    tot += inp ? C.paraCentavos(inp.value) : C.equivalenteMensal(e);
+    const inpMeta = $(`[data-recal-meta="${e.id}"]`);
+    if (inpMeta) {
+      const eq = C.equivalenteMensal({ ...e, meta: { ...e.meta, valor: C.paraCentavos(inpMeta.value) } });
+      const sp = $(`[data-recal-eq="${e.id}"]`); if (sp) sp.textContent = num(eq);
+      tot += eq;
+    } else tot += inp ? C.paraCentavos(inp.value) : C.equivalenteMensal(e);
   }
   el.textContent = brl(tot);
   const cap = (ck ? ck.entradas : 0) - tot;
@@ -963,7 +970,10 @@ const acoes = {
   'wiz-rem'(el) { lerWizard(); const lista = el.dataset.lista.split('.').reduce((o, k) => o[k], wiz); lista.splice(Number(el.dataset.i), 1); render(); },
   'wiz-voltar'() { lerWizard(); wiz.passo--; render(); },
   'salvar-recal'() {
-    S.alterar((s) => { for (const inp of $$('[data-recal]')) { const e = s.etiquetas.find((x) => x.id === inp.dataset.recal); e.valor = C.paraCentavos(inp.value); } });
+    S.alterar((s) => {
+      for (const inp of $$('[data-recal]')) { const e = s.etiquetas.find((x) => x.id === inp.dataset.recal); e.valor = C.paraCentavos(inp.value); }
+      for (const inp of $$('[data-recal-meta]')) { const e = s.etiquetas.find((x) => x.id === inp.dataset.recalMeta); if (e && e.meta) e.meta.valor = C.paraCentavos(inp.value); }
+    });
     toast('Valores recalibrados. Faça um novo Check Up quando quiser registrar a foto nova.');
     ir('#/etiquetas');
   },
@@ -1219,7 +1229,7 @@ document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.dataset.wiz) { lerWizard(); atualizarTotaisWizard(); }
   if (t.dataset.campo) { lerCamposLanc(); atualizarInfoLancamento(); }
-  if (t.dataset.recal) atualizarRecal();
+  if (t.dataset.recal || t.dataset.recalMeta) atualizarRecal();
 });
 document.addEventListener('change', (e) => {
   const t = e.target;

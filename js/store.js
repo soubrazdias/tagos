@@ -148,9 +148,8 @@ export function carregarExemplo() {
     s.etiquetas.push(e);
     return e;
   };
-  const portfolio = E('Portfólio', 'aporte', 'rotineira', 1200);
+  const portfolio = E('Portfólio', 'aporte', 'rotineira', 1700);
   const ferias = E('Férias de julho', 'aporte', 'programada', 0, { meta: { valor: r(6000), mes: `${mes.slice(0, 4) * 1 + 1}-07`, anual: false } });
-  const reserva = E('Reserva de segurança', 'aporte', 'rotineira', 500);
   const aluguel = E('Aluguel', 'fundamental', 'rotineira', 2400);
   const saude = E('Plano de saúde', 'fundamental', 'rotineira', 1100);
   const iptu = E('IPTU', 'fundamental', 'programada', 0, { meta: { valor: r(3000), mes: `${mes.slice(0, 4) * 1 + 1}-02`, anual: true } });
@@ -176,7 +175,7 @@ export function carregarExemplo() {
   L({ tipo: 'entrada', data: d(5), valor: r(12000), envelope: 'recebimento', descricao: 'Salário' });
 
   const o = {};
-  o[portfolio.id] = r(1200); o[ferias.id] = r(800); o[reserva.id] = r(500);
+  o[portfolio.id] = r(1700); o[ferias.id] = r(800);
   o[aluguel.id] = r(2400); o[saude.id] = r(1100); o[iptu.id] = r(250);
   o[ingles.id] = r(520); o[academia.id] = r(250); o[assin.id] = r(130);
   o[luz.id] = r(250); o[agua.id] = r(120); o[gas.id] = r(80); o[carroMan.id] = r(150);

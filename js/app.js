@@ -601,8 +601,8 @@ function painelCheckUp(ck, taxa, comTaxa) {
       <div class="linha-entre"><span>Meta da Reserva de Segurança</span><span>${an.mesesMeta} meses × ${brl0(an.despesas)} = ${brl0(an.metaReserva)}</span></div>
       <div class="progresso"><span style="width:${Math.round(an.progressoReserva * 100)}%"></span></div>
       <div class="mini">${an.progressoReserva >= 1 ? 'Reserva de Segurança completa.' : `Faltam ${brl0(an.metaReserva - an.patrimonio)} para completar a Reserva de Segurança.`}</div>
-      ${ck.dividasSaldo ? `<div class="linha-entre neg"><span>Saldo devedor das dívidas</span><span>${brl0(ck.dividasSaldo)}</span></div>` : ''}
     </section>
+    ${ck.dividasSaldo ? `<section class="cartao"><div class="rotulo">DÍVIDAS</div><div class="linha-entre neg"><span>Saldo devedor</span><span>${brl0(ck.dividasSaldo)}</span></div></section>` : ''}
     ${ck.dividasAtrasadas ? `<div class="alerta perigo"><strong>Você marcou dívidas em atraso, rotativo do cartão ou cheque especial.</strong> São os juros mais caros do mercado: quite essas dívidas o mais rápido possível.<button type="button" class="btn largo" style="margin-top:10px" data-acao="metodos-dividas">Como quitar: Avalanche ou Bola de Neve</button></div>` : ''}
     <section class="cartao"><div class="rotulo">ROTA DO INVESTIDOR</div>${passos}
       <p class="proximo"><strong>Próximo passo:</strong> ${C.proximoPasso(an, ck)}</p>
@@ -697,11 +697,7 @@ function salvarWizard() {
     if (!s.etiquetas.some((e) => e.tipo === 'aporte')) {
       const an = C.analisarCheckUp({ ...ck, taxa: s.config.taxa });
       const cap = Math.max(0, an.capacidade);
-      const reservaFalta = an.patrimonio < an.metaReserva;
-      s.etiquetas.unshift(
-        { id: S.novoId('et'), nome: 'Reserva de segurança', tipo: 'aporte', ritmo: 'rotineira', valor: reservaFalta ? Math.round(cap * 0.7 / 100) * 100 : 0 },
-        { id: S.novoId('et'), nome: 'Investimentos', tipo: 'aporte', ritmo: 'rotineira', valor: reservaFalta ? Math.round(cap * 0.3 / 100) * 100 : Math.round(cap / 100) * 100 }
-      );
+      s.etiquetas.unshift({ id: S.novoId('et'), nome: 'Investimentos', tipo: 'aporte', ritmo: 'rotineira', valor: Math.round(cap / 100) * 100 });
     }
     s.checkups.push(ck);
   });
@@ -720,7 +716,7 @@ function telaRecalibrar() {
   const secoes = ['fundamental', 'acordo', 'consumo', 'escolha'].map((tipo) => {
     const T = C.TIPOS[tipo];
     const ets = s.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada).sort((a, b) => C.equivalenteMensal(b) - C.equivalenteMensal(a));
-    return `<section class="cartao"><div class="grupo-cab ${T.cor}"><span>${T.recal} ${T.nome}</span></div>
+    return `<section class="cartao"><div class="grupo-cab cab-unica ${T.cor}"><span>${T.recal} ${T.nome}</span></div>
       <p class="mini">${{ fundamental: 'Mudanças estruturais: moradia, escola, plano de saúde. Demoram, mas liberam muito.', acordo: 'Ligue, negocie, troque de plano. Acordos existem para ser revistos.', consumo: 'Mesmas necessidades, menos gasto: marcas, quantidades, desperdício.', escolha: 'O que não passa no VONCAP sai do orçamento por enquanto.' }[tipo]}</p>
       ${ets.map((e) => `<label class="recal-linha"><span>${h(e.nome)}${e.ritmo === 'programada' ? ' <span class="mini">(mensal equivalente)</span>' : ''}</span>${e.ritmo === 'programada' ? `<span class="num">${num(C.equivalenteMensal(e))}</span>` : `<input inputmode="decimal" data-recal="${e.id}" value="${num(e.valor)}" aria-label="Valor mensal de ${h(e.nome)}">`}</label>`).join('') || '<p class="vazio">Nenhuma etiqueta.</p>'}
     </section>`;
@@ -783,8 +779,10 @@ function abrirFolha(html) {
   const f = $('#folha');
   f.innerHTML = `<div class="folha-fundo" data-acao="fechar-folha"></div><div class="folha-corpo" role="dialog" aria-modal="true">${html}</div>`;
   f.hidden = false;
-  const foco = $('[data-autofoco]', f) || $('input,button', f);
-  if (foco) setTimeout(() => foco.focus(), 50);
+  const corpo = $('.folha-corpo', f);
+  corpo.scrollTop = 0;
+  const foco = $('[data-autofoco]', f) || $('input,select,textarea', f);
+  setTimeout(() => { if (foco) foco.focus({ preventScroll: true }); corpo.scrollTop = 0; }, 50);
 }
 function fecharFolha() { const f = $('#folha'); if (f) { f.hidden = true; f.innerHTML = ''; } }
 let toastTimer;

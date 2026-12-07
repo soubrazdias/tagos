@@ -23,8 +23,8 @@ lugar seguro. Quem esquece o PIN só recupera os dados pelo backup.
 | Entradas = Receitas | Caem no envelope Recebimento como **dinheiro sem nome** |
 | Saídas = Despesas + Aportes | Toda saída tem etiqueta |
 | Despesas = Gastos + Dívidas | Etiquetas de Fundamentais, Acordos, Consumo, Escolhas e Dívidas |
-| Fundamentais, Acordos, Consumo, Escolhas | Tipo de cada etiqueta (fixa/variável × obrigatória/não) |
-| Rotineiras, Eventuais, Provisionadas | Ritmo de cada etiqueta; Provisionadas têm meta com valor e mês |
+| Fundamentais, Acordos, Consumo, Escolhas | Tipo de cada etiqueta (fixa/variável × obrigatória/opcional) |
+| Rotineiras e Provisionadas | Ritmo de cada etiqueta. Provisionadas = Programadas (data e valor conhecidos, com meta e mês) + Eventuais (imprevisíveis, mas inevitáveis, com valor mensal e saldo-alvo opcional) |
 | Capacidade Financeira = Receitas − Despesas | Calculada no Check Up e no mês |
 | Aportes | Etiquetas de sonhos, metas e investimentos, etiquetadas primeiro |
 | Reservas | Reserva de segurança + provisões + investimentos, no Check Up |
@@ -35,8 +35,9 @@ lugar seguro. Quem esquece o PIN só recupera os dados pelo backup.
 | Cartão de crédito | Não é despesa, é meio de pagamento: a despesa vai para a etiqueta e o valor fica em Pagamentos para a fatura |
 | Rota do Investidor | Sobrevivência, Segurança, Liberdade e Abundância, com Capital de Liberdade a 4%, 5% ou 6% ao ano |
 
-Provisões (IPVA, IPTU, Natal) moram no envelope Pagamentos, numa caixinha própria se quiser,
-porque são despesas com destino certo. No Check Up elas entram em Reservas.
+Provisões (IPVA, IPTU, Natal, manutenção, possível desemprego) moram no envelope Pagamentos,
+numa caixinha própria se quiser, porque são despesas com destino certo. Elas não contam no
+patrimônio, na meta da Reserva de Segurança nem na Rota do Investidor.
 
 ## Como rodar
 

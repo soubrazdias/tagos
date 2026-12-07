@@ -36,7 +36,8 @@ function carregar() {
 
 function migrar(s) {
   const base = estadoVazio();
-  return { ...base, ...s, config: { ...base.config, ...(s.config || {}) }, bancos: { ...base.bancos, ...(s.bancos || {}) } };
+  const etiquetas = (s.etiquetas || []).map((e) => (e.ritmo === 'provisionada' ? { ...e, ritmo: 'programada' } : e));
+  return { ...base, ...s, etiquetas, config: { ...base.config, ...(s.config || {}) }, bancos: { ...base.bancos, ...(s.bancos || {}) } };
 }
 
 export function obter() { return estado; }
@@ -146,16 +147,20 @@ export function carregarExemplo() {
     return e;
   };
   const portfolio = E('Portfólio', 'aporte', 'rotineira', 1200);
-  const ferias = E('Férias de julho', 'aporte', 'provisionada', 0, { meta: { valor: r(6000), mes: `${mes.slice(0, 4) * 1 + 1}-07`, anual: false } });
+  const ferias = E('Férias de julho', 'aporte', 'programada', 0, { meta: { valor: r(6000), mes: `${mes.slice(0, 4) * 1 + 1}-07`, anual: false } });
   const reserva = E('Reserva de segurança', 'aporte', 'rotineira', 500);
   const aluguel = E('Aluguel', 'fundamental', 'rotineira', 2400);
   const saude = E('Plano de saúde', 'fundamental', 'rotineira', 1100);
-  const luz = E('Luz e água', 'fundamental', 'rotineira', 450);
-  const iptu = E('IPTU', 'fundamental', 'provisionada', 0, { meta: { valor: r(3000), mes: `${mes.slice(0, 4) * 1 + 1}-02`, anual: true } });
+  const iptu = E('IPTU', 'fundamental', 'programada', 0, { meta: { valor: r(3000), mes: `${mes.slice(0, 4) * 1 + 1}-02`, anual: true } });
   const ingles = E('Curso de inglês', 'acordo', 'rotineira', 520);
-  const academia = E('Academia e streaming', 'acordo', 'rotineira', 380);
+  const academia = E('Academia', 'acordo', 'rotineira', 250);
+  const assin = E('Assinaturas', 'acordo', 'rotineira', 130);
   const mercado = E('Mercado', 'consumo', 'rotineira', 1200);
+  const luz = E('Luz', 'consumo', 'rotineira', 250);
+  const agua = E('Água', 'consumo', 'rotineira', 120);
+  const gas = E('Gás', 'consumo', 'rotineira', 80);
   const comb = E('Combustível', 'consumo', 'rotineira', 350);
+  const carroMan = E('Manutenção do carro', 'consumo', 'eventual', 150, { meta: { valor: r(2000) } });
   const farm = E('Farmácia', 'consumo', 'eventual', 150);
   const carro = E('Financiamento do carro', 'divida', 'rotineira', 800, { saldoDevedor: r(21600) });
   const rest = E('Restaurantes', 'escolha', 'rotineira', 800);
@@ -170,8 +175,9 @@ export function carregarExemplo() {
 
   const o = {};
   o[portfolio.id] = r(1200); o[ferias.id] = r(800); o[reserva.id] = r(500);
-  o[aluguel.id] = r(2400); o[saude.id] = r(1100); o[luz.id] = r(450); o[iptu.id] = r(250);
-  o[ingles.id] = r(520); o[academia.id] = r(380);
+  o[aluguel.id] = r(2400); o[saude.id] = r(1100); o[iptu.id] = r(250);
+  o[ingles.id] = r(520); o[academia.id] = r(250); o[assin.id] = r(130);
+  o[luz.id] = r(250); o[agua.id] = r(120); o[gas.id] = r(80); o[carroMan.id] = r(150);
   o[mercado.id] = r(1200); o[comb.id] = r(350); o[farm.id] = r(150);
   o[carro.id] = r(800); o[rest.id] = r(800); o[lazer.id] = r(600);
   s.orcamento[mes] = o;
@@ -182,7 +188,8 @@ export function carregarExemplo() {
 
   L({ tipo: 'saida', data: d(5), valor: r(2400), etiquetaId: aluguel.id, meio: 'boleto', descricao: 'Aluguel' });
   L({ tipo: 'saida', data: d(6), valor: r(1100), etiquetaId: saude.id, meio: 'debito', descricao: 'Plano de saúde' });
-  L({ tipo: 'saida', data: d(6), valor: r(328), etiquetaId: academia.id, meio: 'credito', descricao: 'Academia + streaming' });
+  L({ tipo: 'saida', data: d(6), valor: r(250), etiquetaId: academia.id, meio: 'credito', descricao: 'Academia' });
+  L({ tipo: 'saida', data: d(6), valor: r(78), etiquetaId: assin.id, meio: 'credito', descricao: 'Streaming' });
   L({ tipo: 'saida', data: d(7), valor: r(560), etiquetaId: mercado.id, meio: 'debito', descricao: 'Mercado do mês' });
   L({ tipo: 'saida', data: d(8), valor: r(140), etiquetaId: comb.id, meio: 'debito', descricao: 'Posto' });
   L({ tipo: 'saida', data: d(8), valor: r(630), etiquetaId: rest.id, meio: 'debito', descricao: 'Jantares' });
@@ -191,7 +198,7 @@ export function carregarExemplo() {
   s.checkups.push({
     id: novoId('ck'), data: d(1),
     entradas: r(12000),
-    despesasPorTipo: { fundamental: r(4200), acordo: r(900), consumo: r(1700), escolha: r(1400), divida: r(800) },
+    despesasPorTipo: { fundamental: r(3750), acordo: r(900), consumo: r(2300), escolha: r(1400), divida: r(800) },
     mesesMeta: 6, totalInvestido: r(86500), dividasSaldo: r(21600),
     dividasAtrasadas: false, rendasVitalicias: 0, custoSonhos: 0, taxa: 4
   });

@@ -64,9 +64,9 @@ test('cartão de crédito: despesa na etiqueta, dinheiro fica para a fatura', ()
   assert.equal(C.saldosEnvelopes(s).pagamentos, 0);
 });
 
-test('provisionada: divide o que falta pelos meses até a data', () => {
+test('programada: divide o que falta pelos meses até a data', () => {
   const s = base();
-  const iptu = { id: 'i', nome: 'IPTU', tipo: 'fundamental', ritmo: 'provisionada', valor: 0, meta: { valor: 120000, mes: '2027-03', anual: true } };
+  const iptu = { id: 'i', nome: 'IPTU', tipo: 'fundamental', ritmo: 'programada', valor: 0, meta: { valor: 120000, mes: '2027-03', anual: true } };
   s.etiquetas = [iptu];
   // dez, jan, fev, mar = 4 meses
   assert.equal(C.sugestaoMensal(s, iptu, '2026-12'), 30000);
@@ -114,7 +114,7 @@ test('Check Up e Rota do Investidor', () => {
 test('provisão atrasada não deixa as Escolhas sem dinheiro', () => {
   const s = base();
   s.etiquetas = [
-    { id: 'i', nome: 'IPVA', tipo: 'fundamental', ritmo: 'provisionada', valor: 0, meta: { valor: 240000, mes: '2027-01', anual: true } },
+    { id: 'i', nome: 'IPVA', tipo: 'fundamental', ritmo: 'programada', valor: 0, meta: { valor: 240000, mes: '2027-01', anual: true } },
     { id: 'e', nome: 'Lazer', tipo: 'escolha', ritmo: 'rotineira', valor: 50000 }
   ];
   s.lancamentos.push({ id: '1', tipo: 'entrada', data: '2026-12-05', valor: 70000 });
@@ -122,4 +122,16 @@ test('provisão atrasada não deixa as Escolhas sem dinheiro', () => {
   const v = Object.fromEntries(proposta.map((p) => [p.id, p.valor]));
   assert.equal(v.i, 20000); // 1ª passada: 2.400 / 12; 2ª passada: sobra 0
   assert.equal(v.e, 50000);
+});
+
+test('eventual com saldo-alvo para de sugerir quando o fundo enche', () => {
+  const s = base();
+  const carro = { id: 'c', nome: 'Manutenção do carro', tipo: 'consumo', ritmo: 'eventual', valor: 15000, meta: { valor: 40000 } };
+  s.etiquetas = [carro];
+  assert.equal(C.sugestaoMensal(s, carro, '2026-12'), 15000);
+  s.orcamento['2026-10'] = { c: 15000 };
+  s.orcamento['2026-11'] = { c: 15000 };
+  assert.equal(C.sugestaoMensal(s, carro, '2026-12'), 10000); // falta 10 mil para o alvo
+  assert.ok(C.provisionada(carro));
+  assert.ok(!C.provisionada({ ritmo: 'rotineira' }));
 });

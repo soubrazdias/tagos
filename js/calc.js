@@ -4,10 +4,10 @@
 export const TIPOS = {
   aporte:      { nome: 'Aportes',      singular: 'Aporte',      desc: 'sonhos, metas e investimentos', env: 'aportes',    recal: null,           cor: 'aporte' },
   fundamental: { nome: 'Fundamentais', singular: 'Fundamental', desc: 'fixa e obrigatória',             env: 'pagamentos', recal: 'Reestruturar', cor: 'fundamental' },
-  acordo:      { nome: 'Acordos',      singular: 'Acordo',      desc: 'fixa e não obrigatória',         env: 'pagamentos', recal: 'Renegociar',   cor: 'acordo' },
+  acordo:      { nome: 'Acordos',      singular: 'Acordo',      desc: 'fixa e opcional',         env: 'pagamentos', recal: 'Renegociar',   cor: 'acordo' },
   consumo:     { nome: 'Consumo',      singular: 'Consumo',     desc: 'variável e obrigatória',         env: 'pagamentos', recal: 'Reduzir',      cor: 'consumo' },
   divida:      { nome: 'Dívidas',      singular: 'Dívida',      desc: 'gastos do passado',              env: 'pagamentos', recal: null,           cor: 'divida' },
-  escolha:     { nome: 'Escolhas',     singular: 'Escolha',     desc: 'variável e não obrigatória',     env: 'corrente',   recal: 'Remover',      cor: 'escolha' }
+  escolha:     { nome: 'Escolhas',     singular: 'Escolha',     desc: 'variável e opcional',     env: 'corrente',   recal: 'Remover',      cor: 'escolha' }
 };
 
 // Pague-se primeiro: Aportes antes de tudo; Escolhas por último.
@@ -17,8 +17,10 @@ export const TIPOS_DESPESA = ['fundamental', 'acordo', 'consumo', 'escolha', 'di
 export const RITMOS = {
   rotineira:    { nome: 'Rotineira',    desc: 'acontece todo mês' },
   eventual:     { nome: 'Eventual',     desc: 'imprevisível, mas inevitável' },
-  provisionada: { nome: 'Provisionada', desc: 'data e valor previstos' }
+  programada:   { nome: 'Programada',   desc: 'data e valor conhecidos' }
 };
+// Provisionadas = Programadas + Eventuais: guarda-se um pouco todo mês para elas.
+export const provisionada = (et) => et.ritmo === 'programada' || et.ritmo === 'eventual';
 
 export const ENVELOPES = {
   recebimento: { nome: 'Recebimento',    desc: 'Onde caem todas as Entradas. Guarda o dinheiro ainda sem nome.' },
@@ -205,7 +207,7 @@ export function planoDistribuicao(state, mes) {
   return { plano, descoberto, saldo, necessario: nec };
 }
 
-// ---------- metas (Provisionadas e Aportes com meta) ----------
+// ---------- metas (Programadas, Eventuais com saldo-alvo e Aportes com meta) ----------
 export function vencimentoEfetivo(meta, mes) {
   if (!meta || !meta.mes) return null;
   let v = meta.mes;
@@ -216,7 +218,14 @@ export function vencimentoEfetivo(meta, mes) {
 // Quanto etiquetar neste mês para a etiqueta seguir o plano.
 export function sugestaoMensal(state, et, mes) {
   const temMeta = et.meta && et.meta.valor > 0 && et.meta.mes;
-  if ((et.ritmo === 'provisionada' || et.tipo === 'aporte') && temMeta) {
+  if (et.ritmo === 'eventual' && et.meta && et.meta.valor > 0 && !et.meta.mes) {
+    // Eventual com saldo-alvo: guarda o valor mensal até o fundo chegar ao alvo.
+    const jaTem = disponivel(state, et.id, somaMes(mes, -1));
+    const ja = etiquetadoNoMes(state, mes, et.id);
+    const falta = Math.max(0, et.meta.valor - jaTem - ja);
+    return Math.min(Math.max(0, (et.valor || 0) - ja), falta);
+  }
+  if ((et.ritmo === 'programada' || et.tipo === 'aporte') && temMeta) {
     const venc = vencimentoEfetivo(et.meta, mes);
     if (venc < mes) return 0;
     const restante = Math.max(1, mesesEntre(mes, venc) + 1);
@@ -230,7 +239,7 @@ export function sugestaoMensal(state, et, mes) {
 
 // Valor mensal equivalente (para Check Up e Capacidade Financeira planejada).
 export function equivalenteMensal(et, mes = mesAtual()) {
-  if (et.ritmo === 'provisionada' && et.meta && et.meta.valor) {
+  if (et.ritmo === 'programada' && et.meta && et.meta.valor) {
     if (et.meta.anual) return Math.round(et.meta.valor / 12);
     const meses = et.meta.mes ? Math.max(1, mesesEntre(mes, et.meta.mes) + 1) : 12;
     return Math.round(et.meta.valor / meses);

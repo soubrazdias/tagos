@@ -239,6 +239,12 @@ function telaEtiquetas(r) {
     ${Object.keys(s.orcamento[mes] || {}).length ? `<button class="btn fantasma largo" data-acao="refazer-etiquetagem">Refazer a etiquetagem de ${nomeMes(mes)}</button>` : ''}`;
 }
 
+// Rotineira, ou Provisionada (Programada ou Eventual).
+function opcoesRitmo(sel, comDesc = true) {
+  const o = (k) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${C.RITMOS[k].nome}${comDesc ? ' · ' + C.RITMOS[k].desc : ''}</option>`;
+  return `${o('rotineira')}<optgroup label="Provisionadas (guardar todo mês)">${o('programada')}${o('eventual')}</optgroup>`;
+}
+
 // ---------- editar etiqueta ----------
 function telaEtiqueta(r) {
   const s = S.obter();
@@ -252,7 +258,8 @@ function telaEtiqueta(r) {
     <label>Nome<input name="nome" value="${h(e.nome)}" required maxlength="40" ${nova ? 'data-autofoco' : ''}></label>
     <label>Tipo<select name="tipo">${opt(C.TIPOS, e.tipo)}</select></label>
     <p class="ajuda" id="env-info">Mora no envelope <strong>${C.ENVELOPES[C.TIPOS[e.tipo].env].nome}</strong>.</p>
-    <label>Ritmo<select name="ritmo">${opt(C.RITMOS, e.ritmo)}</select></label>
+    <label>Ritmo<select name="ritmo">${opcoesRitmo(e.ritmo)}</select></label>
+    <p class="ajuda">Provisionadas são as Programadas (data e valor conhecidos, como IPVA e Natal) e as Eventuais (imprevisíveis, mas inevitáveis, como mecânico e dentista). Para as duas, guarda-se um pouco todo mês.</p>
     <label data-mostra="normal">Valor por mês<input name="valor" inputmode="decimal" value="${e.valor ? num(e.valor) : ''}" placeholder="0,00"></label>
     <fieldset data-mostra="meta" class="caixa">
       <legend>Meta</legend>
@@ -261,6 +268,8 @@ function telaEtiqueta(r) {
       <label class="check"><input type="checkbox" name="metaAnual" ${meta.anual ? 'checked' : ''}> Repete todo ano (IPVA, IPTU, Natal)</label>
       <p class="ajuda">O app divide o que falta pelos meses até a data e sugere quanto etiquetar a cada mês.</p>
     </fieldset>
+    <label data-mostra="alvo">Saldo-alvo do fundo (opcional)<input name="alvo" inputmode="decimal" value="${e.ritmo === 'eventual' && meta.valor ? num(meta.valor) : ''}" placeholder="ex.: 2.000,00"></label>
+    <p class="ajuda" data-mostra="alvo">Quando o fundo chegar a esse valor, o app para de sugerir o depósito mensal.</p>
     <label data-mostra="divida">Saldo devedor<input name="saldoDevedor" inputmode="decimal" value="${e.saldoDevedor ? num(e.saldoDevedor) : ''}" placeholder="0,00"></label>
     <button class="btn primario largo" type="submit">Salvar</button>
     ${nova ? '' : `<button class="btn fantasma largo" type="button" data-acao="arquivar-etiqueta" data-id="${e.id}">Arquivar etiqueta</button>`}
@@ -271,9 +280,10 @@ function ajustarFormEtiqueta() {
   const f = $('form[data-form="etiqueta"]');
   if (!f) return;
   const tipo = f.tipo.value, ritmo = f.ritmo.value;
-  const temMeta = ritmo === 'provisionada' || tipo === 'aporte';
+  const temMeta = ritmo === 'programada' || (tipo === 'aporte' && ritmo !== 'eventual');
   $('[data-mostra="meta"]', f).hidden = !temMeta;
-  $('[data-mostra="normal"]', f).hidden = ritmo === 'provisionada';
+  $('[data-mostra="normal"]', f).hidden = ritmo === 'programada';
+  $$('[data-mostra="alvo"]', f).forEach((el) => { el.hidden = ritmo !== 'eventual'; });
   $('[data-mostra="divida"]', f).hidden = tipo !== 'divida';
   $('#env-info').innerHTML = `Mora no envelope <strong>${C.ENVELOPES[C.TIPOS[tipo].env].nome}</strong>. ${C.TIPOS[tipo].recal ? `Na Recalibragem: ${C.TIPOS[tipo].recal}.` : ''}`;
 }
@@ -413,7 +423,7 @@ function telaConfigurarEnvelopes() {
     <p>Cada envelope é uma conta ou caixinha de verdade no seu banco. Dê o nome de cada uma${temInicial ? '' : ' e informe o saldo de hoje'}.</p>
     ${C.ORDEM_ENV.map((k) => `<fieldset class="caixa ${k}"><legend>${C.ENVELOPES[k].nome}</legend>
       <p class="ajuda">${C.ENVELOPES[k].desc}</p>
-      <label>Conta ou caixinha<input name="banco_${k}" value="${h(s.bancos[k])}" placeholder="ex.: Nubank, caixinha ${C.ENVELOPES[k].nome}" maxlength="40"></label>
+      <label>Conta ou caixinha<input name="banco_${k}" value="${h(s.bancos[k])}" placeholder="Nome do Banco" maxlength="40"></label>
       ${temInicial ? '' : `<label>Saldo hoje<input name="saldo_${k}" inputmode="decimal" placeholder="0,00"></label>`}
     </fieldset>`).join('')}
     ${temInicial ? '' : '<p class="ajuda">Os saldos de hoje entram como dinheiro sem nome. Depois é só etiquetar, inclusive o que você já guardou para IPVA, férias ou reserva.</p>'}
@@ -424,10 +434,10 @@ function telaConfigurarEnvelopes() {
 // ---------- Check Up ----------
 let wiz = null;
 const DESPESAS_PADRAO = {
-  fundamental: ['Moradia (aluguel ou financiamento)', 'Condomínio', 'Luz, água e gás', 'Plano de saúde', 'Escola'],
-  acordo: ['Internet e celular', 'Academia', 'Assinaturas e streaming', 'Cursos'],
-  consumo: ['Mercado', 'Combustível ou transporte', 'Farmácia'],
-  escolha: ['Restaurantes e delivery', 'Lazer', 'Compras pessoais'],
+  fundamental: ['Aluguel', 'Condomínio', 'Plano de saúde', 'Escola'],
+  acordo: ['Celular', 'Academia', 'Assinaturas', 'Cursos'],
+  consumo: ['Mercado', 'Luz', 'Água', 'Gás', 'Combustível', 'Farmácia'],
+  escolha: ['Restaurantes', 'Lazer', 'Compras pessoais'],
   divida: []
 };
 
@@ -525,12 +535,12 @@ function telaWizard() {
       <button type="button" class="btn fantasma" data-acao="wiz-add-fonte">+ Outra receita</button>
       <div class="wiz-total">Entradas: <strong data-total="entradas"></strong></div>`;
   } else if (w.passo === 2) {
-    corpo = `<p>Para onde vai o dinheiro? Classifique cada despesa pelo tipo e informe o valor mensal. Despesas Provisionadas (IPVA, IPTU, Natal) recebem o valor total e o mês.</p>
+    corpo = `<p>Para onde vai o dinheiro? Classifique cada despesa pelo tipo e informe o valor mensal. Despesas Programadas (IPVA, IPTU, Natal) recebem o valor total e o mês. Eventuais (mecânico, dentista) recebem quanto guardar por mês.</p>
       ${C.TIPOS_DESPESA.map((tipo) => `<section class="wiz-grupo"><div class="grupo-cab ${C.TIPOS[tipo].cor}"><span>${C.TIPOS[tipo].nome} <span class="mini">${C.TIPOS[tipo].desc}</span></span><strong data-total="${tipo}"></strong></div>
         ${w.linhas[tipo].map((l, i) => `<div class="wiz-desp">
-          <div class="wiz-linha"><input data-wiz="linhas.${tipo}.${i}.nome" value="${h(l.nome)}" aria-label="Nome da despesa" maxlength="40">${l.ritmo === 'provisionada' ? inp(`linhas.${tipo}.${i}.meta.valor`, l.meta && l.meta.valor, 'aria-label="Valor total"') : inp(`linhas.${tipo}.${i}.valor`, l.valor, 'aria-label="Valor mensal"')}<button type="button" class="btn-icone" data-acao="wiz-rem" data-lista="linhas.${tipo}" data-i="${i}" aria-label="Remover">×</button></div>
-          <div class="wiz-sub"><select data-wiz="linhas.${tipo}.${i}.ritmo" aria-label="Ritmo">${Object.entries(C.RITMOS).map(([k, v]) => `<option value="${k}" ${k === l.ritmo ? 'selected' : ''}>${v.nome}</option>`).join('')}</select>
-          ${l.ritmo === 'provisionada' ? `<input type="month" data-wiz="linhas.${tipo}.${i}.meta.mes" value="${h((l.meta && l.meta.mes) || '')}" aria-label="Mês da despesa"><label class="check"><input type="checkbox" data-wiz="linhas.${tipo}.${i}.meta.anual" ${l.meta && l.meta.anual ? 'checked' : ''}> todo ano</label>` : ''}
+          <div class="wiz-linha"><input data-wiz="linhas.${tipo}.${i}.nome" value="${h(l.nome)}" aria-label="Nome da despesa" maxlength="40">${l.ritmo === 'programada' ? inp(`linhas.${tipo}.${i}.meta.valor`, l.meta && l.meta.valor, 'aria-label="Valor total"') : inp(`linhas.${tipo}.${i}.valor`, l.valor, 'aria-label="Valor mensal"')}<button type="button" class="btn-icone" data-acao="wiz-rem" data-lista="linhas.${tipo}" data-i="${i}" aria-label="Remover">×</button></div>
+          <div class="wiz-sub"><select data-wiz="linhas.${tipo}.${i}.ritmo" aria-label="Ritmo">${opcoesRitmo(l.ritmo, false)}</select>
+          ${l.ritmo === 'programada' ? `<input type="month" data-wiz="linhas.${tipo}.${i}.meta.mes" value="${h((l.meta && l.meta.mes) || '')}" aria-label="Mês da despesa"><label class="check"><input type="checkbox" data-wiz="linhas.${tipo}.${i}.meta.anual" ${l.meta && l.meta.anual ? 'checked' : ''}> todo ano</label>` : ''}
           ${tipo === 'divida' ? `<label class="mini-campo">saldo devedor ${inp(`linhas.${tipo}.${i}.saldoDevedor`, l.saldoDevedor, 'aria-label="Saldo devedor"')}</label>` : ''}</div>
         </div>`).join('')}
         <button type="button" class="btn fantasma pequeno" data-acao="wiz-add-desp" data-tipo="${tipo}">+ ${C.TIPOS[tipo].singular}</button></section>`).join('')}
@@ -540,7 +550,7 @@ function telaWizard() {
       <label>Meses de despesas na Reserva de Segurança<select data-wiz="mesesMeta">${[3, 6, 9, 12, 18, 24].map((m) => `<option value="${m}" ${m === w.mesesMeta ? 'selected' : ''}>${m} meses${m === 6 ? ' (mínimo recomendado)' : ''}</option>`).join('')}</select></label>
       <p class="ajuda">A Rota do Investidor sugere de 6 a 18 meses, conforme a estabilidade da sua renda.</p>
       <label>Quanto você tem investido hoje, no total?${inp('totalInvestido', w.totalInvestido)}</label>
-      <p class="ajuda">Some tudo: poupança, CDB, Tesouro, fundos, ações, previdência. O app compara esse total com a meta da Reserva para ver se você está em Sobrevivência ou em Segurança Financeira.</p>
+      <p class="ajuda">Some só o seu patrimônio: poupança, CDB, Tesouro, fundos, ações, previdência. Não inclua o dinheiro já guardado para despesas Provisionadas (IPVA, férias, manutenção, possível desemprego): ele tem destino e não conta para a Rota. O app compara esse total com a meta da Reserva para ver se você está em Sobrevivência ou em Segurança Financeira.</p>
       <label class="check"><input type="checkbox" data-wiz="dividasAtrasadas" ${w.dividasAtrasadas ? 'checked' : ''}> Tenho dívidas em atraso, rotativo do cartão ou cheque especial</label>
       <details><summary>Para a Rota do Investidor (opcional)</summary>
         <label>Rendas vitalícias por mês (INSS, previdência vitalícia, pensão)${inp('rendasVitalicias', w.rendasVitalicias)}</label>
@@ -587,7 +597,7 @@ function salvarWizard() {
         if (!l.nome.trim()) continue;
         const temValor = (l.valor || 0) > 0 || (l.meta && l.meta.valor > 0) || l.id;
         if (!temValor) continue;
-        const dados = { nome: l.nome.trim(), tipo, ritmo: l.ritmo, valor: l.ritmo === 'provisionada' ? 0 : l.valor || 0, meta: l.ritmo === 'provisionada' ? { valor: (l.meta && l.meta.valor) || 0, mes: (l.meta && l.meta.mes) || C.somaMes(C.mesAtual(), 11), anual: !!(l.meta && l.meta.anual) } : undefined };
+        const dados = { nome: l.nome.trim(), tipo, ritmo: l.ritmo, valor: l.ritmo === 'programada' ? 0 : l.valor || 0, meta: l.ritmo === 'eventual' && l.meta && l.meta.valor && !l.meta.mes ? { valor: l.meta.valor } : l.ritmo === 'programada' ? { valor: (l.meta && l.meta.valor) || 0, mes: (l.meta && l.meta.mes) || C.somaMes(C.mesAtual(), 11), anual: !!(l.meta && l.meta.anual) } : undefined };
         if (tipo === 'divida') dados.saldoDevedor = l.saldoDevedor || 0;
         const ex = l.id && s.etiquetas.find((e) => e.id === l.id);
         if (ex) { Object.assign(ex, dados); if (!dados.meta) delete ex.meta; vistos.add(ex.id); }
@@ -623,7 +633,7 @@ function telaRecalibrar() {
     const ets = s.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada).sort((a, b) => C.equivalenteMensal(b) - C.equivalenteMensal(a));
     return `<section class="cartao"><div class="grupo-cab ${T.cor}"><span>${T.recal} ${T.nome}</span></div>
       <p class="mini">${{ fundamental: 'Mudanças estruturais: moradia, escola, plano de saúde. Demoram, mas liberam muito.', acordo: 'Ligue, negocie, troque de plano. Acordos existem para ser revistos.', consumo: 'Mesmas necessidades, menos gasto: marcas, quantidades, desperdício.', escolha: 'O que não passa no VONCAP sai do orçamento por enquanto.' }[tipo]}</p>
-      ${ets.map((e) => `<label class="recal-linha"><span>${h(e.nome)}${e.ritmo === 'provisionada' ? ' <span class="mini">(mensal equivalente)</span>' : ''}</span>${e.ritmo === 'provisionada' ? `<span class="num">${num(C.equivalenteMensal(e))}</span>` : `<input inputmode="decimal" data-recal="${e.id}" value="${num(e.valor)}" aria-label="Valor mensal de ${h(e.nome)}">`}</label>`).join('') || '<p class="vazio">Nenhuma etiqueta.</p>'}
+      ${ets.map((e) => `<label class="recal-linha"><span>${h(e.nome)}${e.ritmo === 'programada' ? ' <span class="mini">(mensal equivalente)</span>' : ''}</span>${e.ritmo === 'programada' ? `<span class="num">${num(C.equivalenteMensal(e))}</span>` : `<input inputmode="decimal" data-recal="${e.id}" value="${num(e.valor)}" aria-label="Valor mensal de ${h(e.nome)}">`}</label>`).join('') || '<p class="vazio">Nenhuma etiqueta.</p>'}
     </section>`;
   }).join('');
   return `${topo('Recalibragem', { voltar: '#/etiquetas' })}
@@ -893,9 +903,10 @@ function lerWizard() {
 const formularios = {
   etiqueta(f) {
     const tipo = f.tipo.value, ritmo = f.ritmo.value;
-    const temMeta = ritmo === 'provisionada' || tipo === 'aporte';
-    const meta = temMeta && (C.paraCentavos(f.metaValor.value) > 0) ? { valor: C.paraCentavos(f.metaValor.value), mes: f.metaMes.value || C.somaMes(C.mesAtual(), 11), anual: f.metaAnual.checked } : undefined;
-    const dados = { nome: f.nome.value.trim(), tipo, ritmo, valor: ritmo === 'provisionada' ? 0 : C.paraCentavos(f.valor.value), meta, saldoDevedor: tipo === 'divida' ? C.paraCentavos(f.saldoDevedor.value) : undefined };
+    const temMeta = ritmo === 'programada' || (tipo === 'aporte' && ritmo !== 'eventual');
+    let meta = temMeta && (C.paraCentavos(f.metaValor.value) > 0) ? { valor: C.paraCentavos(f.metaValor.value), mes: f.metaMes.value || C.somaMes(C.mesAtual(), 11), anual: f.metaAnual.checked } : undefined;
+    if (ritmo === 'eventual' && C.paraCentavos(f.alvo.value) > 0) meta = { valor: C.paraCentavos(f.alvo.value) };
+    const dados = { nome: f.nome.value.trim(), tipo, ritmo, valor: ritmo === 'programada' ? 0 : C.paraCentavos(f.valor.value), meta, saldoDevedor: tipo === 'divida' ? C.paraCentavos(f.saldoDevedor.value) : undefined };
     if (!dados.nome) return;
     S.alterar((s) => {
       const id = f.dataset.id;

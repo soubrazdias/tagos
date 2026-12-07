@@ -50,8 +50,9 @@ function render() {
   const telas = {
     inicio: telaInicio, etiquetas: telaEtiquetas, etiqueta: telaEtiqueta, lancar: telaLancar,
     lancamentos: telaLancamentos, envelopes: telaEnvelopes, checkup: telaCheckUp,
-    recalibrar: telaRecalibrar, config: telaConfig, configurar: telaConfigurarEnvelopes
+    recalibrar: telaRecalibrar, config: telaConfig, configurar: telaConfigurarEnvelopes, contas: telaContas
   };
+  garantirContas();
   const fn = telas[r.tela] || telaInicio;
   const semAbas = ['lancar', 'etiqueta', 'configurar'].includes(r.tela) || (r.tela === 'checkup' && r.arg === 'novo');
   app.innerHTML = `<main class="tela" id="conteudo">${fn(r)}</main>${semAbas ? '' : abas(r.tela)}`;
@@ -178,6 +179,7 @@ function telaInicio() {
       <a class="linha-entre" href="#/configurar"><span><strong>2. Envelopes Digitais</strong><br><span class="mini">Diga quais contas são seus 4 envelopes e os saldos de hoje.</span></span><span>›</span></a>
       <a class="linha-entre" href="#/etiquetas"><span><strong>Ou crie as etiquetas à mão</strong><br><span class="mini">Sem Check Up, direto no orçamento.</span></span><span>›</span></a></section>`}
     ${receitasRapidas()}
+    ${cartaoContas()}
     <div class="grade2">${env('recebimento', 'recebimento')}${env('aportes', 'aportes')}${env('pagamentos', 'pagamentos')}${env('corrente', 'corrente')}</div>
     ${fatura > 0 ? `<a class="alerta suave" href="#/envelopes">Cartão de crédito: <strong>${brl(fatura)}</strong> guardados em Pagamentos para a fatura.</a>` : ''}
     ${alertas.join('')}
@@ -380,6 +382,93 @@ function telaLancamentos(r) {
     ${Object.keys(porDia).length ? Object.entries(porDia).map(([d, ls]) => `<div class="dia">${dataCurta(d)}</div><div class="cartao lista">${ls.map(linha).join('')}</div>`).join('') : '<p class="vazio">Nenhum lançamento neste mês.</p>'}`;
 }
 
+// ---------- Contas do mês ----------
+function garantirContas() {
+  const s = S.obter();
+  if (!s || !s.contas) return;
+  if (C.garantirMeses(s.contas, C.mesAtual(), () => S.novoId('c'))) S.salvar();
+}
+
+let mesContas = null;
+function cartaoContas(compacto) {
+  const s = S.obter();
+  const mes = C.mesAtual();
+  const itens = (s.contas && s.contas.meses[mes]) || [];
+  if (!itens.length) {
+    return compacto ? '' : `<a class="cartao contas-mini" href="#/contas"><div class="linha-entre"><div class="rotulo">CONTAS DO MÊS</div><span class="link">configurar</span></div><p class="mini">Monte sua lista de contas a pagar e marque cada uma como paga.</p></a>`;
+  }
+  const sit = C.situacaoContas(itens, mes, C.hoje());
+  const pagas = sit.filter((x) => x.pago).length;
+  const vencidas = sit.filter((x) => x.sit === 'vencida');
+  const prox = sit.find((x) => x.sit === 'hoje' || x.sit === 'proxima' || x.sit === 'aberta');
+  const pctPagas = Math.round((pagas / sit.length) * 100);
+  return `<a class="cartao contas-mini" href="#/contas"><div class="linha-entre"><div class="rotulo">CONTAS DE ${MESES[Number(mes.slice(5)) - 1].toUpperCase()}</div><span class="link">${pagas} de ${sit.length} pagas</span></div>
+    <div class="progresso"><span style="width:${pctPagas}%"></span></div>
+    ${vencidas.length ? `<p class="mini neg"><strong>${vencidas.length} vencida${vencidas.length > 1 ? 's' : ''}:</strong> ${vencidas.slice(0, 3).map((x) => h(x.nome)).join(', ')}${vencidas.length > 3 ? '…' : ''}</p>` : ''}
+    ${prox ? `<p class="mini">${prox.sit === 'hoje' ? '<strong>Vence hoje:</strong>' : 'Próxima:'} dia ${prox.diaEf}, ${h(prox.nome)}</p>` : pagas === sit.length ? '<p class="mini">Todas as contas do mês estão pagas.</p>' : ''}
+  </a>`;
+}
+
+function telaContas(r) {
+  const s = S.obter();
+  const atual = C.mesAtual();
+  mesContas = r.params.get('mes') || atual;
+  const mes = mesContas;
+  const itens = s.contas.meses[mes];
+  const ult = C.ultimoMesCriado(s.contas);
+  const primeiroMes = Object.keys(s.contas.meses).sort()[0] || atual;
+  const nav = `<div class="nav-mes">${mes > primeiroMes ? `<a href="#/contas?mes=${C.somaMes(mes, -1)}" class="btn-icone" aria-label="Mês anterior">‹</a>` : '<span class="btn-icone"></span>'}<span>${nomeMes(mes)}</span>${ult && mes < ult ? `<a href="#/contas?mes=${C.somaMes(mes, 1)}" class="btn-icone" aria-label="Próximo mês">›</a>` : '<span class="btn-icone"></span>'}</div>`;
+  if (!s.contas.modelo.length && !itens) {
+    return `${topo('Contas do mês', { voltar: '#/inicio' })}
+      <section class="cartao"><p>Monte a lista das contas que você paga todo mês, com o dia de vencimento. O app cria a lista de cada mês sozinho, sempre com 3 meses abertos, e guarda o histórico.</p>
+      <button class="btn primario largo" data-acao="conta-nova">+ Adicionar conta</button>
+      <button class="btn largo" data-acao="contas-importar">Colar lista da Nota</button></section>`;
+  }
+  const ets = Object.fromEntries(s.etiquetas.map((e) => [e.id, e]));
+  const sit = C.situacaoContas(itens || [], mes, C.hoje());
+  const pagas = sit.filter((x) => x.pago).length;
+  const linhas = sit.map((it) => {
+    const et = it.etiquetaId && ets[it.etiquetaId];
+    const rot = { paga: it.pagoEm ? `paga em ${dataCurta(it.pagoEm).slice(0, 5)}` : 'paga', vencida: 'vencida', hoje: 'vence hoje', proxima: 'próxima', aberta: '' }[it.sit];
+    return `<div class="conta ${it.sit}">
+      <button class="conta-check" data-acao="conta-marcar" data-id="${it.id}" aria-pressed="${it.pago}" aria-label="${it.pago ? 'Desmarcar' : 'Marcar como paga'}: ${h(it.nome)}">${it.pago ? ic('check', 18) : ''}</button>
+      <button class="conta-txt" data-acao="conta-editar" data-id="${it.id}">
+        <span class="conta-dia">${String(it.diaEf).padStart(2, '0')}</span>
+        <span class="conta-nome"><span>${h(it.nome)}</span><span class="mini">${[et ? `<span class="tag ${C.TIPOS[et.tipo].cor}">${h(et.nome)}</span>` : '', it.fatura ? '<span class="tag fundamental">FATURA</span>' : '', rot ? `<span class="conta-sit">${rot}</span>` : ''].join(' ')}</span></span>
+      </button></div>`;
+  }).join('');
+  const proximo = ult && ult >= atual ? C.somaMes(ult, 1) : atual;
+  return `${topo('Contas', { voltar: '#/inicio', direita: nav })}
+    <div class="cartao"><div class="linha-entre"><span><strong>${pagas} de ${sit.length}</strong> pagas</span>${mes < atual ? '<span class="mini">histórico</span>' : mes > atual ? '<span class="mini">mês futuro</span>' : ''}</div>
+      <div class="progresso"><span style="width:${sit.length ? Math.round((pagas / sit.length) * 100) : 0}%"></span></div></div>
+    <div class="cartao lista">${linhas || '<p class="vazio">Nenhuma conta neste mês.</p>'}</div>
+    <button class="btn largo" data-acao="conta-nova">+ Adicionar conta</button>
+    <div class="grade2"><button class="btn fantasma" data-acao="contas-importar">Colar lista da Nota</button><button class="btn fantasma" data-acao="conta-proximo-mes">Criar ${nomeMes(proximo).split(' ')[0].toLowerCase()} de ${proximo.slice(0, 4)}</button></div>
+    <p class="ajuda">O app mantém sempre o mês atual e os 2 seguintes abertos, para você marcar o que paga adiantado. Os meses passados ficam guardados como histórico.</p>`;
+}
+
+function folhaConta(item, mes) {
+  const s = S.obter();
+  const doModelo = item && item.modeloId && s.contas.modelo.some((m) => m.id === item.modeloId);
+  const opcoesEt = '<option value="">Nenhuma</option>' + C.ORDEM.map((tipo) => {
+    const ets = s.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada);
+    return ets.length ? `<optgroup label="${C.TIPOS[tipo].nome}">${ets.map((e) => `<option value="${e.id}" ${item && item.etiquetaId === e.id ? 'selected' : ''}>${h(e.nome)}</option>`).join('')}</optgroup>` : '';
+  }).join('');
+  abrirFolha(`<h2>${item ? 'Editar conta' : 'Nova conta'}</h2>
+    <form class="form" data-form="conta" data-id="${item ? item.id : ''}" data-mes="${mes}">
+      <label>Nome<input name="nome" value="${h(item ? item.nome : '')}" maxlength="40" required ${item ? '' : 'data-autofoco'}></label>
+      <label>Dia do vencimento<input name="dia" type="number" inputmode="numeric" min="1" max="31" value="${item ? item.dia : ''}" required></label>
+      <label>Etiqueta (opcional)<select name="etiquetaId">${opcoesEt}</select></label>
+      <label class="check"><input type="checkbox" name="fatura" ${item && item.fatura ? 'checked' : ''}> É fatura de cartão de crédito</label>
+      <fieldset class="caixa"><legend>Vale para</legend>
+        <label class="check"><input type="radio" name="escopo" value="todos" ${!item || doModelo ? 'checked' : ''}> Todo mês, a partir de ${nomeMes(mes)}</label>
+        <label class="check"><input type="radio" name="escopo" value="mes" ${item && !doModelo ? 'checked' : ''}> Só ${nomeMes(mes)}</label>
+      </fieldset>
+      <button class="btn primario largo" type="submit">Salvar</button>
+      ${item ? `<button class="btn perigo-fantasma largo" type="button" data-acao="conta-excluir" data-id="${item.id}">Excluir conta</button>` : ''}
+    </form>`);
+}
+
 // ---------- Envelopes ----------
 function telaEnvelopes() {
   const s = S.obter();
@@ -398,6 +487,7 @@ function telaEnvelopes() {
       <div class="linha-entre"><div><div class="rotulo">${C.ENVELOPES[k].nome}</div><div class="mini">${h(s.bancos[k] || 'conta não definida')}</div></div><div class="medio">${brl(dist.saldo[k])}</div></div>
       <div class="mini">${C.ENVELOPES[k].desc}${dist.necessario[k] !== dist.saldo[k] ? ` Deveria ter ${brl(dist.necessario[k])}.` : ''}</div></div>`).join('');
   return `${topo('Envelopes Digitais', { direita: `<a href="#/configurar" class="btn-icone" aria-label="Configurar envelopes">${ic('config')}</a>` })}
+    ${cartaoContas(true)}
     <section class="cartao">
       <div class="rotulo">DISTRIBUIÇÃO DO MÊS</div>
       <p class="mini">Faça estas transferências no seu banco e toque em "Fiz".</p>
@@ -722,6 +812,50 @@ const acoes = {
   entrar() { S.comecarVazio(); ir('#/inicio'); },
   exemplo() { S.carregarExemplo(); ir('#/inicio'); toast('Dados de exemplo carregados. Apague em Ajustes quando quiser começar.'); },
   'fechar-folha': fecharFolha,
+  'conta-marcar'(el) {
+    const mes = mesContas || C.mesAtual();
+    let virouPaga = false, fatura = false;
+    S.alterar((s) => {
+      const it = s.contas.meses[mes].find((x) => x.id === el.dataset.id);
+      it.pago = !it.pago;
+      if (it.pago) it.pagoEm = C.hoje(); else delete it.pagoEm;
+      virouPaga = it.pago; fatura = it.fatura;
+    });
+    render();
+    if (virouPaga && fatura && C.faturaAberta(S.obter()) > 0) acoes['pagar-fatura']();
+  },
+  'conta-editar'(el) {
+    const mes = mesContas || C.mesAtual();
+    folhaConta(S.obter().contas.meses[mes].find((x) => x.id === el.dataset.id), mes);
+  },
+  'conta-nova'() { folhaConta(null, mesContas || C.mesAtual()); },
+  'conta-excluir'(el) {
+    const mes = mesContas || C.mesAtual();
+    const s0 = S.obter();
+    const it = s0.contas.meses[mes].find((x) => x.id === el.dataset.id);
+    const doModelo = it.modeloId && s0.contas.modelo.some((m) => m.id === it.modeloId);
+    const todos = doModelo && confirm(`Excluir "${it.nome}" de todos os meses a partir de ${nomeMes(mes)}?\n\nOK: todos os meses · Cancelar: só este mês`);
+    S.alterar((s) => {
+      if (todos) C.removerDoModelo(s.contas, it.modeloId, mes);
+      s.contas.meses[mes] = s.contas.meses[mes].filter((x) => x.id !== it.id);
+    });
+    fecharFolha(); render(); toast('Conta excluída.');
+  },
+  'conta-proximo-mes'() {
+    let novo;
+    S.alterar((s) => { novo = C.criarProximoMes(s.contas, C.mesAtual(), () => S.novoId('c')); });
+    mesContas = novo;
+    ir(`#/contas?mes=${novo}`);
+    toast(`Lista de ${nomeMes(novo)} criada.`);
+  },
+  'contas-importar'() {
+    abrirFolha(`<h2>Colar lista da Nota</h2>
+      <form class="form" data-form="importar-contas">
+        <p class="mini">Copie a lista do app Notas e cole aqui. Uma conta por linha, no formato "DIA 05 - ALUGUEL".</p>
+        <label><span class="sr">Lista</span><textarea name="texto" rows="9" data-autofoco placeholder="DIA 05 - ALUGUEL&#10;DIA 10 - GÁS&#10;DIA 15 - LUZ"></textarea></label>
+        <button class="btn primario largo" type="submit">Importar</button>
+      </form>`);
+  },
   receber(el) {
     const s = S.obter();
     const ck = s.checkups[s.checkups.length - 1];
@@ -990,6 +1124,45 @@ const formularios = {
     salvarWizard();
   },
   config(f) { S.alterar((s) => { s.config.nome = f.nome.value.trim(); }); toast('Salvo.'); },
+  conta(f) {
+    const mes = f.dataset.mes;
+    const dados = { nome: f.nome.value.trim(), dia: Math.max(1, Math.min(31, Number(f.dia.value) || 1)), etiquetaId: f.etiquetaId.value || undefined, fatura: f.fatura.checked };
+    if (!dados.nome) return;
+    const todos = f.escopo.value === 'todos';
+    S.alterar((s) => {
+      const lista = (s.contas.meses[mes] = s.contas.meses[mes] || []);
+      let it = f.dataset.id && lista.find((x) => x.id === f.dataset.id);
+      if (todos) {
+        let m = it && it.modeloId && s.contas.modelo.find((x) => x.id === it.modeloId);
+        if (m) Object.assign(m, dados);
+        else { m = { id: S.novoId('cm'), ...dados }; s.contas.modelo.push(m); if (it) it.modeloId = m.id; }
+        if (it) Object.assign(it, dados);
+        C.propagarModelo(s.contas, m, mes, () => S.novoId('c'));
+      } else if (it) {
+        Object.assign(it, dados);
+        if (it.modeloId && s.contas.modelo.some((x) => x.id === it.modeloId)) it.modeloId = undefined;
+      } else lista.push({ id: S.novoId('c'), ...dados, pago: false });
+      C.garantirMeses(s.contas, C.mesAtual(), () => S.novoId('c'));
+    });
+    fecharFolha(); render(); toast('Conta salva.');
+  },
+  'importar-contas'(f) {
+    const lidas = C.lerListaContas(f.texto.value);
+    if (!lidas.length) { toast('Não encontrei contas no formato "DIA 05 - ALUGUEL".'); return; }
+    const mes = mesContas || C.mesAtual();
+    S.alterar((s) => {
+      for (const c of lidas) {
+        if (s.contas.modelo.some((m) => m.nome.toLowerCase() === c.nome.toLowerCase() && m.dia === c.dia)) continue;
+        const m = { id: S.novoId('cm'), ...c };
+        const et = s.etiquetas.find((e) => !e.arquivada && e.nome.toLowerCase() === c.nome.toLowerCase());
+        if (et) m.etiquetaId = et.id;
+        s.contas.modelo.push(m);
+        C.propagarModelo(s.contas, m, mes, () => S.novoId('c'));
+      }
+      C.garantirMeses(s.contas, C.mesAtual(), () => S.novoId('c'));
+    });
+    fecharFolha(); ir('#/contas'); render(); toast(`${lidas.length} conta${lidas.length > 1 ? 's' : ''} importada${lidas.length > 1 ? 's' : ''}.`);
+  },
   async pin(f) {
     const a = f.pin1.value, b = f.pin2.value;
     if (!/^\d{6}$/.test(a)) { toast('O PIN precisa ter 6 números.'); return; }

@@ -33,6 +33,7 @@ lugar seguro. Quem esquece o PIN só recupera os dados pelo backup.
 | Recalibragem | Reestruturar Fundamentais, Renegociar Acordos, Reduzir Consumo, Remover Escolhas |
 | VONCAP | Filtro mostrado ao lançar uma Escolha |
 | Cartão de crédito | Não é despesa, é meio de pagamento: a despesa vai para a etiqueta e o valor fica em Pagamentos para a fatura |
+| Contas do mês | Checklist sem valores (paguei / não paguei), com modelo de contas, mês atual + 2 seguintes abertos, botão para criar os próximos meses, histórico e importação da lista do app Notas |
 | Rota do Investidor | Sobrevivência, Segurança, Liberdade e Abundância, com Capital de Liberdade a 4%, 5% ou 6% ao ano |
 
 Provisões (IPVA, IPTU, Natal, manutenção, possível desemprego) moram no envelope Pagamentos,

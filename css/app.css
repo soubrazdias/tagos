@@ -235,3 +235,22 @@ details label { margin-top: 10px; }
 .tecla:active { background: var(--marca-cl); }
 .tecla.icone { background: transparent; box-shadow: none; color: var(--marca); }
 .bloqueio .btn.largo { max-width: 320px; }
+
+/* Contas do mês */
+.contas-mini p { margin: 0; }
+.conta { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; border-top: 1px solid var(--linha); }
+.conta:first-child { border-top: 0; }
+.conta-check { width: 52px; height: 52px; border: 0; background: none; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; }
+.conta-check::before { content: ''; position: absolute; width: 26px; height: 26px; border-radius: 13px; border: 2px solid #C9C6BB; box-sizing: border-box; }
+.conta-check svg { position: relative; color: #fff; }
+.conta.paga .conta-check::before { background: var(--marca); border-color: var(--marca); }
+.conta.vencida .conta-check::before { border-color: var(--perigo); }
+.conta-txt { display: flex; align-items: center; gap: 12px; border: 0; background: none; text-align: left; padding: 10px 14px 10px 0; min-height: 52px; cursor: pointer; color: var(--tinta); }
+.conta-dia { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--suave); width: 24px; }
+.conta-nome { display: flex; flex-direction: column; gap: 2px; font-size: 15px; font-weight: 600; }
+.conta-nome .mini { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.conta.paga .conta-nome > span:first-child { color: var(--suave); text-decoration: line-through; font-weight: 500; }
+.conta.vencida .conta-sit, .conta.vencida .conta-dia { color: var(--perigo); font-weight: 700; }
+.conta.hoje, .conta.proxima { background: var(--marca-cl); }
+.conta.hoje .conta-sit, .conta.proxima .conta-sit { color: var(--marca); font-weight: 700; }
+textarea { width: 100%; border: 1px solid #D5D2C8; border-radius: 10px; padding: 10px 12px; font: 500 15px/1.4 inherit; background: var(--branco); color: var(--tinta); resize: vertical; }

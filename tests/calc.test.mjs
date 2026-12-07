@@ -135,3 +135,36 @@ test('eventual com saldo-alvo para de sugerir quando o fundo enche', () => {
   assert.ok(C.provisionada(carro));
   assert.ok(!C.provisionada({ ritmo: 'rotineira' }));
 });
+
+test('contas: gera 3 meses, cria o próximo e preserva o histórico', () => {
+  let n = 0; const id = () => 'i' + (++n);
+  const contas = { modelo: [{ id: 'm1', nome: 'Aluguel', dia: 5 }, { id: 'm2', nome: 'Luz', dia: 15 }], meses: {} };
+  assert.equal(C.garantirMeses(contas, '2027-01', id), true);
+  assert.deepEqual(Object.keys(contas.meses).sort(), ['2027-01', '2027-02', '2027-03']);
+  contas.meses['2027-01'][0].pago = true;
+  assert.equal(C.garantirMeses(contas, '2027-01', id), false);
+  assert.equal(contas.meses['2027-01'][0].pago, true);
+  assert.equal(C.criarProximoMes(contas, '2027-01', id), '2027-04');
+  // mudar o modelo a partir de fevereiro não mexe em janeiro
+  contas.modelo[1].dia = 20;
+  C.propagarModelo(contas, contas.modelo[1], '2027-02', id);
+  assert.equal(contas.meses['2027-01'][1].dia, 15);
+  assert.equal(contas.meses['2027-03'][1].dia, 20);
+  C.removerDoModelo(contas, 'm1', '2027-02');
+  assert.equal(contas.meses['2027-01'].length, 2);
+  assert.equal(contas.meses['2027-02'].length, 1);
+});
+
+test('contas: lê a lista colada da Nota', () => {
+  const l = C.lerListaContas('*** DIA 01 - ARCOS DO PORTO\nDIA 05 - ALUGUEL\n\nDIA 25 - TIM\nGás - dia 10\nqualquer coisa');
+  assert.deepEqual(l, [{ nome: 'Arcos do Porto', dia: 1 }, { nome: 'Aluguel', dia: 5 }, { nome: 'TIM', dia: 25 }, { nome: 'Gás', dia: 10 }]);
+});
+
+test('contas: situação (vencida, hoje, próxima, paga)', () => {
+  const s = C.situacaoContas([
+    { nome: 'A', dia: 3, pago: false }, { nome: 'B', dia: 10, pago: false }, { nome: 'C', dia: 12, pago: false },
+    { nome: 'D', dia: 20, pago: false }, { nome: 'E', dia: 5, pago: true }, { nome: 'F', dia: 31, pago: false }
+  ], '2027-02', '2027-02-10');
+  assert.deepEqual(s.map((x) => [x.nome, x.sit]), [['A', 'vencida'], ['E', 'paga'], ['B', 'hoje'], ['C', 'aberta'], ['D', 'aberta'], ['F', 'aberta']]);
+  assert.equal(s[5].diaEf, 28);
+});

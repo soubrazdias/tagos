@@ -15,7 +15,8 @@ export function estadoVazio() {
     orcamento: {},
     lancamentos: [],
     checkups: [],
-    conferencias: []
+    conferencias: [],
+    contas: { modelo: [], meses: {} }
   };
 }
 
@@ -37,7 +38,8 @@ function carregar() {
 function migrar(s) {
   const base = estadoVazio();
   const etiquetas = (s.etiquetas || []).map((e) => (e.ritmo === 'provisionada' ? { ...e, ritmo: 'programada' } : e));
-  return { ...base, ...s, etiquetas, config: { ...base.config, ...(s.config || {}) }, bancos: { ...base.bancos, ...(s.bancos || {}) } };
+  const contas = { modelo: [], meses: {}, ...(s.contas || {}) };
+  return { ...base, ...s, etiquetas, contas, config: { ...base.config, ...(s.config || {}) }, bancos: { ...base.bancos, ...(s.bancos || {}) } };
 }
 
 export function obter() { return estado; }
@@ -202,6 +204,9 @@ export function carregarExemplo() {
     mesesMeta: 6, totalInvestido: r(86500), dividasSaldo: r(21600),
     dividasAtrasadas: false, rendasVitalicias: 0, custoSonhos: 0, taxa: 4
   });
+  s.contas.modelo = [['Aluguel', 5, aluguel.id], ['Plano de saúde', 6, saude.id], ['Gás', 10, gas.id], ['Luz', 15, luz.id], ['Água', 18, agua.id], ['Curso de inglês', 20, ingles.id], ['Financiamento do carro', 22, carro.id], ['Celular', 25]]
+    .map(([nome, dia, etiquetaId]) => ({ id: novoId('cm'), nome, dia, etiquetaId }));
+  s.contas.modelo.push({ id: novoId('cm'), nome: 'Fatura do cartão', dia: 27, fatura: true });
   estado = s;
   salvar();
 }

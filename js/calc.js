@@ -361,3 +361,100 @@ export function despesasPorTipoDasEtiquetas(state) {
   }
   return r;
 }
+
+// ---------- Contas do mês (checklist sem valores) ----------
+// contas = { modelo: [{ id, nome, dia, etiquetaId?, fatura? }], meses: { 'AAAA-MM': [{ id, modeloId?, nome, dia, etiquetaId?, fatura?, pago, pagoEm? }] } }
+export const MESES_ABERTOS = 3;
+
+function itemDoModelo(m, novoId) {
+  return { id: novoId(), modeloId: m.id, nome: m.nome, dia: m.dia, etiquetaId: m.etiquetaId || undefined, fatura: !!m.fatura, pago: false };
+}
+
+// Garante as listas do mês atual e dos próximos (MESES_ABERTOS no total). Listas já criadas não mudam.
+export function garantirMeses(contas, mes, novoId, quantos = MESES_ABERTOS) {
+  let criou = false;
+  if (!contas.modelo.length) return false;
+  for (let i = 0; i < quantos; i++) {
+    const m = somaMes(mes, i);
+    if (!contas.meses[m]) { contas.meses[m] = contas.modelo.map((x) => itemDoModelo(x, novoId)); criou = true; }
+  }
+  return criou;
+}
+
+export function ultimoMesCriado(contas) {
+  const ks = Object.keys(contas.meses).sort();
+  return ks[ks.length - 1] || null;
+}
+
+export function criarProximoMes(contas, mesAtualStr, novoId) {
+  const ult = ultimoMesCriado(contas);
+  const prox = ult && ult >= mesAtualStr ? somaMes(ult, 1) : mesAtualStr;
+  contas.meses[prox] = contas.modelo.map((x) => itemDoModelo(x, novoId));
+  return prox;
+}
+
+// Aplica uma mudança do modelo às listas do mês indicado em diante (o histórico fica como está).
+export function propagarModelo(contas, modeloItem, aPartirDe, novoId) {
+  for (const [m, itens] of Object.entries(contas.meses)) {
+    if (m < aPartirDe) continue;
+    const it = itens.find((x) => x.modeloId === modeloItem.id);
+    if (it) Object.assign(it, { nome: modeloItem.nome, dia: modeloItem.dia, etiquetaId: modeloItem.etiquetaId || undefined, fatura: !!modeloItem.fatura });
+    else itens.push(itemDoModelo(modeloItem, novoId));
+  }
+}
+
+export function removerDoModelo(contas, modeloId, aPartirDe) {
+  contas.modelo = contas.modelo.filter((x) => x.id !== modeloId);
+  for (const [m, itens] of Object.entries(contas.meses)) {
+    if (m < aPartirDe) continue;
+    contas.meses[m] = itens.filter((x) => x.modeloId !== modeloId || x.pago);
+  }
+}
+
+// Lê uma lista colada da Nota: "DIA 05 - ALUGUEL", "*** DIA 10 - COND", "10 - Gás", "Gás - dia 10".
+export function lerListaContas(texto) {
+  const out = [];
+  for (let linha of String(texto || '').split(/\r?\n/)) {
+    linha = linha.replace(/^[\s*•\-–○◯☐✓✔☑]+/, '').trim();
+    if (!linha) continue;
+    let m = linha.match(/^(?:dia\s*)?(\d{1,2})\s*[-–:.)]?\s+(.+)$/i);
+    let dia, nome;
+    if (m) { dia = Number(m[1]); nome = m[2]; }
+    else if ((m = linha.match(/^(.+?)\s*[-–:]\s*(?:dia\s*)?(\d{1,2})$/i))) { nome = m[1]; dia = Number(m[2]); }
+    else continue;
+    nome = nome.replace(/^[-–:\s]+/, '').trim();
+    if (!nome || dia < 1 || dia > 31) continue;
+    if (nome === nome.toUpperCase() && /[A-ZÀ-Ú]/.test(nome)) nome = tituloBR(nome);
+    out.push({ nome, dia });
+  }
+  return out;
+}
+
+const MINUSCULAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em']);
+function tituloBR(s) {
+  return s.toLowerCase().split(/\s+/).map((p, i) => {
+    if (i > 0 && MINUSCULAS.has(p)) return p;
+    if (/^[a-z]{2,4}$/.test(p) && ['tim', 'amex', 'cassi', 'capec'].includes(p)) return p.toUpperCase();
+    return p.charAt(0).toUpperCase() + p.slice(1);
+  }).join(' ');
+}
+
+export function diasNoMes(mes) { const [a, m] = mes.split('-').map(Number); return new Date(a, m, 0).getDate(); }
+
+// Situação de cada conta: paga, vencida, hoje, proxima (a próxima a vencer) ou aberta.
+export function situacaoContas(itens, mes, hojeStr) {
+  const mesHoje = mesDe(hojeStr);
+  const diaHoje = Number(hojeStr.slice(8, 10));
+  const ord = [...itens].sort((a, b) => a.dia - b.dia || a.nome.localeCompare(b.nome));
+  let marcouProxima = false;
+  return ord.map((it) => {
+    const dia = Math.min(it.dia, diasNoMes(mes));
+    let sit = 'aberta';
+    if (it.pago) sit = 'paga';
+    else if (mes < mesHoje || (mes === mesHoje && dia < diaHoje)) sit = 'vencida';
+    else if (mes === mesHoje && dia === diaHoje) sit = 'hoje';
+    else if (!marcouProxima && mes === mesHoje) { sit = 'proxima'; marcouProxima = true; }
+    if (sit === 'hoje') marcouProxima = true;
+    return { ...it, diaEf: dia, sit };
+  });
+}

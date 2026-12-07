@@ -422,7 +422,7 @@ function telaContas(r) {
     return `${topo('Contas do mês', { voltar: '#/inicio' })}
       <section class="cartao"><p>Monte a lista das contas que você paga todo mês, com o dia de vencimento. O app cria a lista de cada mês sozinho, sempre com 3 meses abertos, e guarda o histórico.</p>
       <button class="btn primario largo" data-acao="conta-nova">+ Adicionar conta</button>
-      <button class="btn largo" data-acao="contas-importar">Colar lista da Nota</button></section>`;
+      <button class="btn largo" data-acao="contas-importar">Colar lista de Contas</button></section>`;
   }
   const ets = Object.fromEntries(s.etiquetas.map((e) => [e.id, e]));
   const sit = C.situacaoContas(itens || [], mes, C.hoje());
@@ -443,7 +443,7 @@ function telaContas(r) {
       <div class="progresso"><span style="width:${sit.length ? Math.round((pagas / sit.length) * 100) : 0}%"></span></div></div>
     <div class="cartao lista">${linhas || '<p class="vazio">Nenhuma conta neste mês.</p>'}</div>
     <button class="btn largo" data-acao="conta-nova">+ Adicionar conta</button>
-    <div class="grade2"><button class="btn fantasma" data-acao="contas-importar">Colar lista da Nota</button><button class="btn fantasma" data-acao="conta-proximo-mes">Criar ${nomeMes(proximo).split(' ')[0].toLowerCase()} de ${proximo.slice(0, 4)}</button></div>
+    <div class="grade2"><button class="btn fantasma" data-acao="contas-importar">Colar lista de Contas</button><button class="btn fantasma" data-acao="conta-proximo-mes">Criar ${nomeMes(proximo).split(' ')[0].toLowerCase()} de ${proximo.slice(0, 4)}</button></div>
     <p class="ajuda">O app mantém sempre o mês atual e os 2 seguintes abertos, para você marcar o que paga adiantado. Os meses passados ficam guardados como histórico.</p>`;
 }
 
@@ -849,9 +849,9 @@ const acoes = {
     toast(`Lista de ${nomeMes(novo)} criada.`);
   },
   'contas-importar'() {
-    abrirFolha(`<h2>Colar lista da Nota</h2>
+    abrirFolha(`<h2>Colar lista de Contas</h2>
       <form class="form" data-form="importar-contas">
-        <p class="mini">Copie a lista do app Notas e cole aqui. Uma conta por linha, no formato "DIA 05 - ALUGUEL".</p>
+        <p class="mini">Cole aqui a sua lista de contas, uma por linha, no formato "DIA 05 - ALUGUEL".</p>
         <label><span class="sr">Lista</span><textarea name="texto" rows="9" data-autofoco placeholder="DIA 05 - ALUGUEL&#10;DIA 10 - GÁS&#10;DIA 15 - LUZ"></textarea></label>
         <button class="btn primario largo" type="submit">Importar</button>
       </form>`);

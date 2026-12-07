@@ -725,7 +725,7 @@ function telaRecalibrar() {
   }).join('');
   return `${topo('Recalibragem', { voltar: '#/etiquetas' })}
     <p>Nem sempre o orçamento vai funcionar 100%, e isso é normal. Ajuste os valores mensais na ordem dos 4 R.</p>
-    <div class="cartao escuro"><div class="linha-entre"><span>Entradas (último Check Up)</span><span>${brl(entradas)}</span></div><div class="linha-entre"><span>Despesas planejadas</span><span data-recal-total></span></div><div class="linha-entre total"><span>Capacidade Financeira</span><span data-recal-cap></span></div></div>
+    <div class="cartao escuro"><div class="linha-entre"><span>Entradas (último Check Up)</span><span>${brl(entradas)}</span></div><div class="linha-entre"><span>Despesas planejadas</span><span data-recal-total></span></div><div class="linha-entre total"><span>Capacidade de Poupança</span><span data-recal-cap></span></div></div>
     ${secoes}
     <button class="btn primario largo" data-acao="salvar-recal">Salvar novos valores</button>`;
 }

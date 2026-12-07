@@ -129,10 +129,10 @@ button, input, select { font: inherit; color: inherit; }
 .form { display: flex; flex-direction: column; gap: 12px; }
 .form label, .campo { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--tinta2); }
 .form .rot { font-size: 13px; font-weight: 600; color: var(--tinta2); }
-input:not([type=checkbox]):not([type=file]), select { min-height: 46px; border: 1px solid #D5D2C8; border-radius: 10px; padding: 0 12px; background: var(--branco); font-size: 16px; font-weight: 500; width: 100%; color: var(--tinta); }
+input:not([type=checkbox]):not([type=radio]):not([type=file]), select { min-height: 46px; border: 1px solid #D5D2C8; border-radius: 10px; padding: 0 12px; background: var(--branco); font-size: 16px; font-weight: 500; width: 100%; color: var(--tinta); }
 input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
 label.check { flex-direction: row; align-items: center; gap: 10px; font-weight: 500; }
-label.check input { width: 22px; height: 22px; accent-color: var(--marca); flex: 0 0 auto; }
+label.check input { width: 22px; height: 22px; margin: 0; accent-color: var(--marca); flex: 0 0 auto; }
 .caixa { border: 1px solid var(--borda); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--branco); margin: 0; }
 .caixa legend { font-weight: 700; font-size: 13px; padding: 0 4px; }
 .caixa.aviso { background: var(--aviso-cl); border-color: var(--aviso-b); }

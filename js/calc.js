@@ -367,7 +367,7 @@ export function despesasPorTipoDasEtiquetas(state) {
 export const MESES_ABERTOS = 3;
 
 function itemDoModelo(m, novoId) {
-  return { id: novoId(), modeloId: m.id, nome: m.nome, dia: m.dia, etiquetaId: m.etiquetaId || undefined, fatura: !!m.fatura, pago: false };
+  return { id: novoId(), modeloId: m.id, nome: m.nome, dia: m.dia, etiqueta: m.etiqueta || undefined, etiquetaId: m.etiquetaId || undefined, fatura: !!m.fatura, pago: false };
 }
 
 // Garante as listas do mês atual e dos próximos (MESES_ABERTOS no total). Listas já criadas não mudam.
@@ -398,7 +398,7 @@ export function propagarModelo(contas, modeloItem, aPartirDe, novoId) {
   for (const [m, itens] of Object.entries(contas.meses)) {
     if (m < aPartirDe) continue;
     const it = itens.find((x) => x.modeloId === modeloItem.id);
-    if (it) Object.assign(it, { nome: modeloItem.nome, dia: modeloItem.dia, etiquetaId: modeloItem.etiquetaId || undefined, fatura: !!modeloItem.fatura });
+    if (it) Object.assign(it, { nome: modeloItem.nome, dia: modeloItem.dia, etiqueta: modeloItem.etiqueta || undefined, etiquetaId: modeloItem.etiquetaId || undefined, fatura: !!modeloItem.fatura });
     else itens.push(itemDoModelo(modeloItem, novoId));
   }
 }

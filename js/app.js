@@ -429,12 +429,13 @@ function telaContas(r) {
   const pagas = sit.filter((x) => x.pago).length;
   const linhas = sit.map((it) => {
     const et = it.etiquetaId && ets[it.etiquetaId];
+    const rotEt = it.etiqueta || (et && et.nome) || '';
     const rot = { paga: it.pagoEm ? `paga em ${dataCurta(it.pagoEm).slice(0, 5)}` : 'paga', vencida: 'vencida', hoje: 'vence hoje', proxima: 'próxima', aberta: '' }[it.sit];
     return `<div class="conta ${it.sit}">
       <button class="conta-check" data-acao="conta-marcar" data-id="${it.id}" aria-pressed="${it.pago}" aria-label="${it.pago ? 'Desmarcar' : 'Marcar como paga'}: ${h(it.nome)}">${it.pago ? ic('check', 18) : ''}</button>
       <button class="conta-txt" data-acao="conta-editar" data-id="${it.id}">
         <span class="conta-dia">${String(it.diaEf).padStart(2, '0')}</span>
-        <span class="conta-nome"><span>${h(it.nome)}</span><span class="mini">${[et ? `<span class="tag ${C.TIPOS[et.tipo].cor}">${h(et.nome)}</span>` : '', it.fatura ? '<span class="tag fundamental">FATURA</span>' : '', rot ? `<span class="conta-sit">${rot}</span>` : ''].join(' ')}</span></span>
+        <span class="conta-nome"><span>${h(it.nome)}</span><span class="mini">${[rotEt ? `<span class="tag ${et ? C.TIPOS[et.tipo].cor : 'neutra'}">${h(rotEt)}</span>` : '', it.fatura ? '<span class="tag fundamental">FATURA</span>' : '', rot ? `<span class="conta-sit">${rot}</span>` : ''].join(' ')}</span></span>
       </button></div>`;
   }).join('');
   const proximo = ult && ult >= atual ? C.somaMes(ult, 1) : atual;
@@ -450,15 +451,12 @@ function telaContas(r) {
 function folhaConta(item, mes) {
   const s = S.obter();
   const doModelo = item && item.modeloId && s.contas.modelo.some((m) => m.id === item.modeloId);
-  const opcoesEt = '<option value="">Nenhuma</option>' + C.ORDEM.map((tipo) => {
-    const ets = s.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada);
-    return ets.length ? `<optgroup label="${C.TIPOS[tipo].nome}">${ets.map((e) => `<option value="${e.id}" ${item && item.etiquetaId === e.id ? 'selected' : ''}>${h(e.nome)}</option>`).join('')}</optgroup>` : '';
-  }).join('');
+  const etAtual = item ? item.etiqueta || ((s.etiquetas.find((e) => e.id === item.etiquetaId) || {}).nome || '') : '';
   abrirFolha(`<h2>${item ? 'Editar conta' : 'Nova conta'}</h2>
     <form class="form" data-form="conta" data-id="${item ? item.id : ''}" data-mes="${mes}">
       <label>Nome<input name="nome" value="${h(item ? item.nome : '')}" maxlength="40" required ${item ? '' : 'data-autofoco'}></label>
       <label>Dia do vencimento<input name="dia" type="number" inputmode="numeric" min="1" max="31" value="${item ? item.dia : ''}" required></label>
-      <label>Etiqueta (opcional)<select name="etiquetaId">${opcoesEt}</select></label>
+      <label>Etiqueta (opcional)<input name="etiqueta" value="${h(etAtual)}" maxlength="30" autocomplete="off"></label>
       <label class="check"><input type="checkbox" name="fatura" ${item && item.fatura ? 'checked' : ''}> É fatura de cartão de crédito</label>
       <fieldset class="caixa"><legend>Vale para</legend>
         <label class="check"><input type="radio" name="escopo" value="todos" ${!item || doModelo ? 'checked' : ''}> Todo mês, a partir de ${nomeMes(mes)}</label>
@@ -1126,7 +1124,9 @@ const formularios = {
   config(f) { S.alterar((s) => { s.config.nome = f.nome.value.trim(); }); toast('Salvo.'); },
   conta(f) {
     const mes = f.dataset.mes;
-    const dados = { nome: f.nome.value.trim(), dia: Math.max(1, Math.min(31, Number(f.dia.value) || 1)), etiquetaId: f.etiquetaId.value || undefined, fatura: f.fatura.checked };
+    const etTxt = f.etiqueta.value.trim();
+    const etOrc = etTxt && S.obter().etiquetas.find((e) => !e.arquivada && e.nome.toLowerCase() === etTxt.toLowerCase());
+    const dados = { nome: f.nome.value.trim(), dia: Math.max(1, Math.min(31, Number(f.dia.value) || 1)), etiqueta: etTxt || undefined, etiquetaId: etOrc ? etOrc.id : undefined, fatura: f.fatura.checked };
     if (!dados.nome) return;
     const todos = f.escopo.value === 'todos';
     S.alterar((s) => {
@@ -1154,8 +1154,6 @@ const formularios = {
       for (const c of lidas) {
         if (s.contas.modelo.some((m) => m.nome.toLowerCase() === c.nome.toLowerCase() && m.dia === c.dia)) continue;
         const m = { id: S.novoId('cm'), ...c };
-        const et = s.etiquetas.find((e) => !e.arquivada && e.nome.toLowerCase() === c.nome.toLowerCase());
-        if (et) m.etiquetaId = et.id;
         s.contas.modelo.push(m);
         C.propagarModelo(s.contas, m, mes, () => S.novoId('c'));
       }

@@ -205,7 +205,7 @@ export function carregarExemplo() {
     dividasAtrasadas: false, rendasVitalicias: 0, custoSonhos: 0, taxa: 4
   });
   s.contas.modelo = [['Aluguel', 5, aluguel.id], ['Plano de saúde', 6, saude.id], ['Gás', 10, gas.id], ['Luz', 15, luz.id], ['Água', 18, agua.id], ['Curso de inglês', 20, ingles.id], ['Financiamento do carro', 22, carro.id], ['Celular', 25]]
-    .map(([nome, dia, etiquetaId]) => ({ id: novoId('cm'), nome, dia, etiquetaId }));
+    .map(([nome, dia]) => ({ id: novoId('cm'), nome, dia }));
   s.contas.modelo.push({ id: novoId('cm'), nome: 'Fatura do cartão', dia: 27, fatura: true });
   estado = s;
   salvar();

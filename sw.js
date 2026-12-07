@@ -1,5 +1,5 @@
 // TAGOS — service worker: funciona offline. Mude VERSAO a cada publicação.
-const VERSAO = 'tagos-0.4.2';
+const VERSAO = 'tagos-0.4.3';
 const ARQUIVOS = ['./', './index.html', './css/app.css', './js/app.js', './js/calc.js', './js/store.js', './js/cofre.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-180.png'];
 
 self.addEventListener('install', (e) => {

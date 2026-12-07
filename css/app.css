@@ -254,3 +254,5 @@ details label { margin-top: 10px; }
 .conta.hoje, .conta.proxima { background: var(--marca-cl); }
 .conta.hoje .conta-sit, .conta.proxima .conta-sit { color: var(--marca); font-weight: 700; }
 textarea { width: 100%; border: 1px solid #D5D2C8; border-radius: 10px; padding: 10px 12px; font: 500 15px/1.4 inherit; background: var(--branco); color: var(--tinta); resize: vertical; }
+
+.tag.neutra { background: var(--linha); color: var(--tinta2); }

@@ -320,7 +320,7 @@ export function analisarCheckUp(ck) {
   const custoSonhos = ck.custoSonhos > 0 ? ck.custoSonhos : Math.round(despesas * 1.5);
   const capAbund = capitalLiberdade(custoSonhos, ck.rendasVitalicias, taxa);
   let etapa = 'seguranca';
-  if (total < metaReserva || ck.dividasAtrasadas) etapa = 'sobrevivencia';
+  if (total < metaReserva) etapa = 'sobrevivencia';
   else if (capAbund > 0 && total >= capAbund) etapa = 'abundancia';
   else if (total >= capLib) etapa = 'liberdade';
   return {
@@ -335,7 +335,6 @@ export function analisarCheckUp(ck) {
 // Próximo passo sugerido para a etapa atual da Rota.
 export function proximoPasso(an, ck) {
   if (an.capacidade < 0) return 'Suas despesas passam das entradas. Comece pela Recalibragem: Reestruturar, Renegociar, Reduzir, Remover.';
-  if (ck.dividasAtrasadas) return 'Priorize sair das dívidas em atraso ou do rotativo antes de investir.';
   if (an.etapa === 'sobrevivencia') {
     const falta = Math.max(0, an.metaReserva - an.patrimonio);
     return `Construa a Reserva de Segurança: faltam cerca de ${fmtCurto(falta)} para ${an.mesesMeta} meses de despesas.`;

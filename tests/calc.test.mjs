@@ -106,7 +106,8 @@ test('Check Up e Rota do Investidor', () => {
   assert.equal(C.analisarCheckUp({ ...ck, mesesMeta: 12 }).metaReserva, 10800000);
   // Check Up antigo continua válido
   assert.equal(C.totalInvestido({ reservaSeguranca: 100, provisoes: 50, investimentos: 25 }), 175);
-  assert.equal(C.analisarCheckUp({ ...ck, dividasAtrasadas: true }).etapa, 'sobrevivencia');
+  // dívida cara gera alerta, mas não trava a Rota
+  assert.equal(C.analisarCheckUp({ ...ck, dividasAtrasadas: true }).etapa, 'seguranca');
   assert.equal(C.analisarCheckUp({ ...ck, totalInvestido: 300000000 }).etapa, 'liberdade');
   assert.equal(C.capitalLiberdade(900000, 300000, 6), 120000000); // (9.000 − 3.000) × 12 / 6%
 });

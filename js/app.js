@@ -567,7 +567,7 @@ function telaCheckUp(r) {
   if (r.arg === 'novo') return telaWizard();
   const s = S.obter();
   const ck = s.checkups[s.checkups.length - 1];
-  if (!ck) return `${topo('Check Up Financeiro')}<section class="cartao"><p>O Check Up mostra o ponto de partida: Entradas, Despesas, Reservas Atuais e Capacidade de Poupança.</p><a class="btn primario largo" href="#/checkup/novo">Fazer meu Check Up</a></section>`;
+  if (!ck) return `${topo('Check Up Financeiro')}<section class="cartao"><p>O Check Up mostra o ponto de partida: Entradas, Despesas, Investimentos e Capacidade de Poupança.</p><a class="btn primario largo" href="#/checkup/novo">Fazer meu Check Up</a></section>`;
   return `${topo('Check Up Financeiro', { direita: `<span class="mini">feito em ${dataCurta(ck.data)}</span>` })}
     ${painelCheckUp(ck, s.config.taxa, true)}
     <div class="grade2"><a class="btn" href="#/checkup/novo">Novo Check Up</a><a class="btn escuro" href="#/recalibrar">Recalibrar (4 R)</a></div>
@@ -591,18 +591,19 @@ function painelCheckUp(ck, taxa, comTaxa) {
   return `<div class="grade2">
       <div class="kpi"><div class="rotulo">ENTRADAS</div><div class="medio">${brl0(ck.entradas)}</div></div>
       <div class="kpi"><div class="rotulo">DESPESAS</div><div class="medio">${brl0(an.despesas)}</div></div>
-      <div class="kpi"><div class="rotulo">RESERVAS ATUAIS</div><div class="medio">${brl0(an.reservas)}</div></div>
+      <div class="kpi"><div class="rotulo">INVESTIMENTOS</div><div class="medio">${brl0(an.reservas)}</div></div>
       <div class="kpi destaque ${an.capacidade < 0 ? 'ruim' : ''}"><div class="rotulo">CAPACIDADE DE POUPANÇA</div><div class="medio">${brl0(an.capacidade)} · ${pct(an.capacidadePct)}</div></div>
     </div>
     <p class="ajuda">Capacidade Financeira = Receitas − Despesas. É o valor que pode virar Aportes.</p>
     <section class="cartao"><div class="rotulo">PARA ONDE VÃO AS DESPESAS</div><div class="barra" role="img" aria-label="Despesas por tipo">${barra}</div>${legenda}</section>
-    <section class="cartao"><div class="rotulo">RESERVAS ATUAIS</div>
+    <section class="cartao"><div class="rotulo">INVESTIMENTOS</div>
       <div class="linha-entre"><span>Total investido hoje</span><span>${brl0(an.patrimonio)} · ${an.mesesReserva.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses</span></div>
       <div class="linha-entre"><span>Meta da Reserva de Segurança</span><span>${an.mesesMeta} meses × ${brl0(an.despesas)} = ${brl0(an.metaReserva)}</span></div>
       <div class="progresso"><span style="width:${Math.round(an.progressoReserva * 100)}%"></span></div>
       <div class="mini">${an.progressoReserva >= 1 ? 'Reserva de Segurança completa.' : `Faltam ${brl0(an.metaReserva - an.patrimonio)} para completar a Reserva de Segurança.`}</div>
       ${ck.dividasSaldo ? `<div class="linha-entre neg"><span>Saldo devedor das dívidas</span><span>${brl0(ck.dividasSaldo)}</span></div>` : ''}
     </section>
+    ${ck.dividasAtrasadas ? `<div class="alerta perigo"><strong>Você marcou dívidas em atraso, rotativo do cartão ou cheque especial.</strong> São os juros mais caros do mercado: quite essas dívidas o mais rápido possível.<button type="button" class="btn largo" style="margin-top:10px" data-acao="metodos-dividas">Como quitar: Avalanche ou Bola de Neve</button></div>` : ''}
     <section class="cartao"><div class="rotulo">ROTA DO INVESTIDOR</div>${passos}
       <p class="proximo"><strong>Próximo passo:</strong> ${C.proximoPasso(an, ck)}</p>
       ${comTaxa ? `<div class="campo"><span class="rot">Taxa de retirada anual</span><div class="chips">${taxas}</div></div>
@@ -810,6 +811,19 @@ const acoes = {
   entrar() { S.comecarVazio(); ir('#/inicio'); },
   exemplo() { S.carregarExemplo(); ir('#/inicio'); toast('Dados de exemplo carregados. Apague em Ajustes quando quiser começar.'); },
   'fechar-folha': fecharFolha,
+  'metodos-dividas'() {
+    abrirFolha(`<h2>Como quitar as dívidas</h2>
+      <p>Primeiro, liste todas as dívidas com o saldo devedor, a taxa de juros e a parcela mínima. Pague o mínimo de todas para não piorar a situação. Todo dinheiro extra vai para uma dívida só, escolhida por um dos dois métodos abaixo.</p>
+      <h3>Método Avalanche</h3>
+      <p>Coloque o dinheiro extra na dívida com a <strong>maior taxa de juros</strong> (normalmente rotativo do cartão e cheque especial). Quando ela acabar, passe para a próxima taxa mais alta.</p>
+      <p class="mini">Vantagem: é o caminho que paga menos juros no total e termina mais rápido.</p>
+      <h3>Método Bola de Neve</h3>
+      <p>Coloque o dinheiro extra na dívida de <strong>menor saldo</strong>, sem olhar a taxa. Quando ela acabar, some a parcela que ficou livre ao extra e ataque a próxima menor. O valor cresce como uma bola de neve.</p>
+      <p class="mini">Vantagem: as primeiras vitórias chegam logo e ajudam a manter a motivação.</p>
+      <h3>Qual escolher?</h3>
+      <p>Se você se mantém firme no plano, a Avalanche economiza mais. Se precisa ver resultado rápido para não desistir, a Bola de Neve funciona melhor. Em qualquer caso, vale tentar renegociar e trocar dívida cara por uma mais barata.</p>
+      <button class="btn primario largo" data-acao="fechar-folha">Entendi</button>`);
+  },
   'conta-marcar'(el) {
     const mes = mesContas || C.mesAtual();
     let virouPaga = false, fatura = false;

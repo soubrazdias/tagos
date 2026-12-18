@@ -518,7 +518,7 @@ export function sugestaoRepartir(state, mes, total) {
     out[env] = v;
     resto -= v;
   }
-  out.aportes += resto;
+  // O que passar do plano fica no Recebimento (o usuário pode mudar à mão).
   return out;
 }
 

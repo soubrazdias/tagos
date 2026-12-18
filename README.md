@@ -35,7 +35,7 @@ lugar seguro. Quem esquece o PIN só recupera os dados pelo backup.
   Na versão beta, ligar o Pro pede a senha de usuário avançado (Ajustes › Modo do app).
 
 Regras do Repartir: a sugestão completa o plano do mês na ordem Aportes → Pagamentos → Conta Corrente.
-Se houver mais que o plano, o excedente vai para Aportes; se houver menos, falta primeiro na Conta Corrente.
+Se houver mais que o plano, a sugestão reparte só o plano e o excedente fica no Recebimento (o usuário pode mudar os valores); se houver menos, falta primeiro na Conta Corrente, depois em Pagamentos.
 As provisões crescem com o que foi efetivamente repartido.
 
 ## O método no app

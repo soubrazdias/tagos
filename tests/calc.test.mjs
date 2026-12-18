@@ -185,8 +185,8 @@ test('Basic: plano mensal, sugestão de Repartir e alocação', () => {
   assert.equal(p.corrente, 470000);   // 10.000 − 2.000 − 3.300
   // salário exato
   assert.deepEqual(C.sugestaoRepartir(s, '2026-12', 1000000), { aportes: 200000, pagamentos: 330000, corrente: 470000 });
-  // veio a mais: excedente para Aportes
-  assert.equal(C.sugestaoRepartir(s, '2026-12', 1100000).aportes, 300000);
+  // veio a mais: sugere só o plano; o excedente fica no Recebimento
+  assert.deepEqual(C.sugestaoRepartir(s, '2026-12', 1100000), { aportes: 200000, pagamentos: 330000, corrente: 470000 });
   // veio a menos: sai primeiro da Conta Corrente
   assert.deepEqual(C.sugestaoRepartir(s, '2026-12', 600000), { aportes: 200000, pagamentos: 330000, corrente: 70000 });
   // depois de repartir parte, a sugestão desconta o que já foi

@@ -1085,6 +1085,10 @@ function telaRepartir() {
       </section>${feito}`;
   }
   const sug = C.sugestaoRepartir(s, mes, total);
+  const falta = ENVS_REP.reduce((t, k) => t + Math.max(0, p[k] - rep[k]), 0);
+  const aviso = total > falta && falta > 0 ? `<p class="mini">O plano do mês pede ${brl(falta)}. A sugestão reparte só isso; os outros ${brl(total - falta)} ficam no Recebimento. Se quiser, aumente algum valor (por exemplo, Aportes).</p>`
+    : total < falta ? `<p class="mini"><strong>Faltam ${brl(falta - total)} para o plano do mês.</strong> A sugestão cobre primeiro Aportes, depois Pagamentos, e o que faltar sai da Conta Corrente. Quando entrar mais dinheiro, reparta de novo: o app completa o que faltou.</p>`
+    : falta === 0 ? '<p class="mini">O plano deste mês já foi todo repartido. Decida para onde vai este dinheiro.</p>' : '';
   const linha = (k) => `<label class="rep-linha ${k}"><span><strong>${C.ENVELOPES[k].nome}</strong><span class="mini">${s.bancos[k] ? h(s.bancos[k]) + ' · ' : ''}${DESC_BASIC[k]}</span><span class="mini">sugestão: ${brl(sug[k])}</span></span>
       <input inputmode="decimal" name="${k}" data-rep="${k}" value="${num(sug[k])}" aria-label="Valor para ${C.ENVELOPES[k].nome}"></label>`;
   return `${topo('Repartir', { voltar: '#/inicio', direita: btnAjuda })}
@@ -1094,6 +1098,7 @@ function telaRepartir() {
     <form class="cartao form" data-form="repartir">
       <div class="rotulo">PARA ONDE VAI</div>
       <p class="mini">Na ordem pague-se primeiro.</p>
+      ${aviso}
       ${ENVS_REP.map(linha).join('')}
       <div class="linha-entre total"><span>Total</span><span data-rep-total></span></div>
       <p class="mini" data-rep-fica></p>

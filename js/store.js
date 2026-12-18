@@ -9,11 +9,12 @@ export function estadoVazio() {
   return {
     versao: VERSAO,
     criadoEm: new Date().toISOString(),
-    config: { nome: '', taxa: 4, ultimoBackup: null },
+    config: { nome: '', taxa: 4, ultimoBackup: null, modo: 'basic', proLiberado: false, rendaMensal: 0, recebe: 'mensal', diaRecebe: 5, dicas: {} },
     bancos: { recebimento: '', aportes: '', pagamentos: '', corrente: '' },
     etiquetas: [],
     orcamento: {},
     lancamentos: [],
+    reparticoes: [],
     checkups: [],
     conferencias: [],
     contas: { modelo: [], meses: {} }

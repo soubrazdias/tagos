@@ -457,3 +457,104 @@ export function situacaoContas(itens, mes, hojeStr) {
     return { ...it, diaEf: dia, sit };
   });
 }
+
+// ---------- Modo Basic: plano mensal, Repartir e provisões ----------
+// Renda que a pessoa espera por mês: a dos Ajustes ou a do último Check Up.
+export function rendaPlanejada(state) {
+  if (state.config && state.config.rendaMensal > 0) return state.config.rendaMensal;
+  const ck = state.checkups && state.checkups[state.checkups.length - 1];
+  return ck ? ck.entradas || 0 : 0;
+}
+
+// Quanto a etiqueta precisa receber no mês (valor mensal, ou a parcela da provisão).
+export function necessarioNoMes(state, et, mes) {
+  return etiquetadoNoMes(state, mes, et.id) + sugestaoMensal(state, et, mes);
+}
+
+// Plano do mês por envelope. Conta Corrente = o que sobra da renda (livre para gastar).
+export function planoMensal(state, mes) {
+  const p = { aportes: 0, pagamentos: 0, escolhas: 0 };
+  for (const e of state.etiquetas) {
+    if (e.arquivada || e.sistema) continue;
+    const env = TIPOS[e.tipo].env;
+    const v = necessarioNoMes(state, e, mes);
+    if (env === 'corrente') p.escolhas += v; else p[env] += v;
+  }
+  const renda = rendaPlanejada(state);
+  const corrente = renda > 0 ? renda - p.aportes - p.pagamentos : p.escolhas;
+  return { renda, aportes: p.aportes, pagamentos: p.pagamentos, escolhas: p.escolhas, corrente };
+}
+
+export function repartidoNoMes(state, mes) {
+  const r = { aportes: 0, pagamentos: 0, corrente: 0 };
+  for (const x of state.reparticoes || []) {
+    if (x.mes !== mes) continue;
+    for (const k of Object.keys(r)) r[k] += x[k] || 0;
+  }
+  return r;
+}
+
+// Sugestão para repartir `total`: completa Aportes, Pagamentos e Conta Corrente do mês,
+// nessa ordem (pague-se primeiro). Se vier a mais, o excedente vai para Aportes;
+// se vier a menos, o que falta sai primeiro da Conta Corrente.
+export function sugestaoRepartir(state, mes, total) {
+  const p = planoMensal(state, mes);
+  const r = repartidoNoMes(state, mes);
+  let resto = Math.max(0, total);
+  const out = { aportes: 0, pagamentos: 0, corrente: 0 };
+  for (const env of ['aportes', 'pagamentos', 'corrente']) {
+    const v = Math.min(Math.max(0, p[env] - r[env]), resto);
+    out[env] = v;
+    resto -= v;
+  }
+  out.aportes += resto;
+  return out;
+}
+
+// Divide o valor repartido para um envelope entre as etiquetas dele.
+// Cada etiqueta recebe o que falta para o mês, na ordem pague-se primeiro.
+// O que sobrar volta em `resto`, para o app pôr na etiqueta padrão do envelope.
+export function alocarRepartir(state, mes, env, valor) {
+  const ets = ORDEM.flatMap((t) => state.etiquetas.filter((e) => e.tipo === t && !e.arquivada && !e.sistema && TIPOS[t].env === env));
+  const dado = {};
+  let resto = valor;
+  const sug = {};
+  for (const et of ets) sug[et.id] = sugestaoMensal(state, et, mes);
+  for (const et of ets) {
+    if (resto <= 0) break;
+    const v = Math.min(sug[et.id], resto);
+    if (v > 0) { dado[et.id] = v; resto -= v; }
+  }
+  return { dado, resto: Math.max(0, resto) };
+}
+
+// Provisões (Programadas, Eventuais e Aportes com meta) com o quanto já foi guardado.
+export function provisoes(state, mes) {
+  return state.etiquetas
+    .filter((e) => !e.arquivada && !e.sistema && (provisionada(e) || (e.tipo === 'aporte' && e.meta && e.meta.valor > 0)))
+    .map((e) => {
+      const guardado = disponivel(state, e.id, mes);
+      const alvo = e.meta && e.meta.valor > 0 ? e.meta.valor : 0;
+      const venc = e.meta && e.meta.mes ? vencimentoEfetivo(e.meta, mes) : null;
+      return { id: e.id, nome: e.nome, tipo: e.tipo, ritmo: e.ritmo, guardado, alvo, venc, progresso: alvo > 0 ? Math.max(0, Math.min(1, guardado / alvo)) : null };
+    })
+    .sort((a, b) => (a.venc || '9999') .localeCompare(b.venc || '9999'));
+}
+
+// Panorama dos próximos meses: as provisões com data que vencem em cada mês e se estão no ritmo.
+export function panorama(state, mesIni, n = 12) {
+  const meses = Array.from({ length: n }, (_, i) => ({ mes: somaMes(mesIni, i), itens: [] }));
+  for (const et of state.etiquetas) {
+    if (et.arquivada || !et.meta || !(et.meta.valor > 0) || !et.meta.mes) continue;
+    if (!(et.ritmo === 'programada' || et.tipo === 'aporte')) continue;
+    const venc = vencimentoEfetivo(et.meta, mesIni);
+    const idx = mesesEntre(mesIni, venc);
+    if (idx < 0 || idx >= n) continue;
+    const guardado = disponivel(state, et.id, mesIni);
+    const restante = Math.max(1, idx + (etiquetadoNoMes(state, mesIni, et.id) > 0 ? 0 : 1));
+    const falta = Math.max(0, et.meta.valor - guardado);
+    const porMes = Math.ceil(falta / restante / 100) * 100;
+    meses[idx].itens.push({ id: et.id, nome: et.nome, tipo: et.tipo, valor: et.meta.valor, guardado, falta, porMes, pronta: falta === 0 });
+  }
+  return meses;
+}

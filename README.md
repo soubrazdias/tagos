@@ -16,6 +16,19 @@ cópia não exportável da chave fica no IndexedDB do site e só é usada depois
 O app bloqueia depois de 1 minuto fora dele. O arquivo de backup não é cifrado: guarde-o em
 lugar seguro. Quem esquece o PIN só recupera os dados pelo backup.
 
+## Modos Basic e Pro
+
+- **Basic (padrão):** Check Up Financeiro, primeiros passos (como recebe, contas do ano, quanto investir),
+  Etiquetas como plano mensal, **Repartir** (o app sugere quanto mandar para Aportes, Pagamentos e
+  Conta Corrente; a pessoa confirma o sugerido ou digita o que fez), provisões que crescem com o que foi
+  repartido, "Livre para gastar" no Início e panorama dos próximos 12 meses. Não é preciso anotar cada gasto.
+- **Pro:** o app completo (orçamento mês a mês, lançamentos, conferência com o banco, Recalibragem).
+  Na versão beta, ligar o Pro pede a senha de usuário avançado (Ajustes › Modo do app).
+
+Regras do Repartir: a sugestão completa o plano do mês na ordem Aportes → Pagamentos → Conta Corrente.
+Se entrar mais que o plano, o excedente vai para Aportes; se entrar menos, falta primeiro na Conta Corrente.
+Quem recebe várias vezes no mês junta no Recebimento e reparte num dia fixo.
+
 ## O método no app
 
 | Conceito | No TAGOS |

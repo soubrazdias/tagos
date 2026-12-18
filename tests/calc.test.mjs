@@ -169,3 +169,46 @@ test('contas: situação (vencida, hoje, próxima, paga)', () => {
   assert.deepEqual(s.map((x) => [x.nome, x.sit]), [['A', 'vencida'], ['E', 'paga'], ['B', 'hoje'], ['C', 'aberta'], ['D', 'aberta'], ['F', 'aberta']]);
   assert.equal(s[5].diaEf, 28);
 });
+
+test('Basic: plano mensal, sugestão de Repartir e alocação', () => {
+  const s = base();
+  s.config.rendaMensal = 1000000; // 10.000
+  s.etiquetas = [
+    { id: 'inv', nome: 'Investimentos', tipo: 'aporte', ritmo: 'rotineira', valor: 200000 },
+    { id: 'alu', nome: 'Aluguel', tipo: 'fundamental', ritmo: 'rotineira', valor: 300000 },
+    { id: 'ipva', nome: 'IPVA', tipo: 'fundamental', ritmo: 'programada', valor: 0, meta: { valor: 120000, mes: '2027-03', anual: true } },
+    { id: 'laz', nome: 'Lazer', tipo: 'escolha', ritmo: 'rotineira', valor: 50000 }
+  ];
+  const p = C.planoMensal(s, '2026-12');
+  assert.equal(p.aportes, 200000);
+  assert.equal(p.pagamentos, 330000); // 3.000 + IPVA 1.200 em 4 meses (dez a mar)
+  assert.equal(p.corrente, 470000);   // 10.000 − 2.000 − 3.300
+  // salário exato
+  assert.deepEqual(C.sugestaoRepartir(s, '2026-12', 1000000), { aportes: 200000, pagamentos: 330000, corrente: 470000 });
+  // veio a mais: excedente para Aportes
+  assert.equal(C.sugestaoRepartir(s, '2026-12', 1100000).aportes, 300000);
+  // veio a menos: sai primeiro da Conta Corrente
+  assert.deepEqual(C.sugestaoRepartir(s, '2026-12', 600000), { aportes: 200000, pagamentos: 330000, corrente: 70000 });
+  // depois de repartir parte, a sugestão desconta o que já foi
+  s.reparticoes = [{ mes: '2026-12', aportes: 200000, pagamentos: 0, corrente: 0 }];
+  assert.equal(C.sugestaoRepartir(s, '2026-12', 330000).pagamentos, 330000);
+  // Pagamentos: aluguel e a provisão do IPVA (1.200 em 4 meses = 300) crescem com o que foi repartido
+  const a = C.alocarRepartir(s, '2026-12', 'pagamentos', 340000);
+  assert.equal(a.dado.alu, 300000);
+  assert.equal(a.dado.ipva, 30000);
+  assert.equal(a.resto, 10000);
+});
+
+test('Basic: provisões e panorama', () => {
+  const s = base();
+  s.etiquetas = [{ id: 'ipva', nome: 'IPVA', tipo: 'fundamental', ritmo: 'programada', valor: 0, meta: { valor: 120000, mes: '2027-03', anual: true } }];
+  s.orcamento = { '2026-12': { ipva: 30000 } };
+  const pv = C.provisoes(s, '2026-12');
+  assert.equal(pv[0].guardado, 30000);
+  assert.equal(pv[0].venc, '2027-03');
+  const pan = C.panorama(s, '2026-12');
+  assert.equal(pan.length, 12);
+  assert.equal(pan[3].mes, '2027-03');
+  assert.equal(pan[3].itens[0].falta, 90000);
+  assert.equal(pan[3].itens[0].porMes, 30000);
+});

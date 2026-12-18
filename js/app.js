@@ -1038,6 +1038,30 @@ function folhaCorrigir() {
     </form>`);
 }
 
+function folhaSeparacao() {
+  const s = S.obter();
+  const mes = C.mesAtual();
+  const sep = C.separacaoCorrente(s, mes);
+  abrirFolha(`<h2>Como está separado</h2>
+    <p class="mini">Quanto você ainda tem para cada tipo de gasto na Conta Corrente. O que não for separado fica como Livre.</p>
+    <form class="form" data-form="separacao" data-saldo="${sep.saldo}">
+      ${sep.itens.map((i) => `<label>${h(i.nome)}<input name="${i.id}" data-sep inputmode="decimal" value="${num(i.repartido)}"></label>`).join('')}
+      <div class="linha-entre"><span>Livre (sem destino)</span><strong data-sep-livre>${brl(sep.livre)}</strong></div>
+      <p class="mini">Saldo da Conta Corrente: ${brl(sep.saldo)}.</p>
+      <button class="btn primario largo" type="submit">Salvar</button>
+    </form>`);
+}
+
+function atualizarSeparacao() {
+  const f = $('form[data-form="separacao"]');
+  if (!f) return;
+  const soma = $$('[data-sep]').reduce((t, el) => t + Math.max(0, C.paraCentavos(el.value)), 0);
+  const livre = Number(f.dataset.saldo) - soma;
+  const el = $('[data-sep-livre]');
+  el.textContent = brl(livre);
+  el.classList.toggle('neg', livre < 0);
+}
+
 function folhaAplicarLista() {
   const s = S.obter();
   const aps = C.aportesNaConta(s, C.mesAtual());
@@ -1188,8 +1212,9 @@ function telaEnvelopesBasic() {
   const sep = C.separacaoCorrente(s, mes);
   const separado = sep.itens.length ? `<div class="rotulo" style="margin-top:6px">COMO FICOU SEPARADO EM ${nomeDoMes(mes).toUpperCase()}</div>
     ${sep.itens.map((i) => `<div class="linha-entre mini"><span>${h(i.nome)}</span><span>${brl(i.repartido)}${i.plano && i.repartido < i.plano ? ` de ${brl(i.plano)}` : ''}</span></div>`).join('')}
-    <div class="linha-entre mini"><span>Livre (sem destino)</span><span>${brl(sep.livre)}</span></div>
-    <p class="mini">É só uma referência do que você planejou para cada Escolha. Não precisa anotar os gastos.</p>` : '';
+    <div class="linha-entre mini"><span>Livre (sem destino)</span><span class="${sep.livre < 0 ? 'neg' : ''}">${brl(sep.livre)}</span></div>
+    <p class="mini">Uma referência de quanto você tem para cada tipo de gasto. Não precisa anotar os gastos; se quiser, ajuste os valores.</p>
+    <button class="btn pequeno" data-acao="ajustar-separacao">Ajustar valores</button>` : '';
   return `${topo('Envelopes Digitais', { direita: `${btnAjuda}<a href="#/configurar" class="btn-icone" aria-label="Configurar envelopes">${ic('config')}</a>` })}
     ${dica('envelopes', 'Aqui estão os saldos de verdade de cada envelope. Eles mudam quando você Recebe, Reparte, Paga, Provisiona ou corrige um saldo. Toque na engrenagem para dizer quais são as suas contas no banco.')}
     <div class="env-cartao recebimento"><div class="linha-entre"><div><div class="rotulo">Recebimento</div><div class="mini">${h(s.bancos.recebimento || 'conta não definida')}</div></div><div class="medio">${brl(saldo.recebimento)}</div></div>
@@ -1421,6 +1446,7 @@ const acoes = {
   'menu-pagar'() { folhaPagar(); },
   'menu-provisionar'() { folhaProvisionar(); },
   'menu-aplicar'() { folhaAplicarLista(); },
+  'ajustar-separacao'() { folhaSeparacao(); },
   'cancelar-hist'(el) { cancelarHistorico(el.dataset.tipo, el.dataset.id); },
   aplicar(el) { folhaAplicar(el.dataset.id); },
   recebi(el) { folhaRecebi(el && el.dataset ? el.dataset.id : undefined); },
@@ -1874,6 +1900,21 @@ const formularios = {
       render(); toast(`${brl(v)} provisionados em ${e.nome}.`);
     });
   },
+  separacao(f) {
+    const mes = C.mesAtual();
+    const novos = $$('[data-sep]').map((el) => [el.name, Math.max(0, C.paraCentavos(el.value))]);
+    S.alterar((st) => {
+      const o = (st.orcamento[mes] = st.orcamento[mes] || {});
+      const livre = etiquetaPadrao(st, 'corrente');
+      for (const [id, v] of novos) {
+        const delta = v - (o[id] || 0);
+        if (!delta) continue;
+        o[id] = v;
+        o[livre.id] = (o[livre.id] || 0) - delta;
+      }
+    });
+    fecharFolha(); render(); toast('Valores ajustados.');
+  },
   aplicar(f) {
     const v = C.paraCentavos(f.valor.value);
     if (v <= 0) { toast('Informe o valor.'); return; }
@@ -1953,7 +1994,7 @@ document.addEventListener('input', (e) => {
   if (t.dataset.campo) { lerCamposLanc(); atualizarInfoLancamento(); }
   if (t.dataset.recal || t.dataset.recalMeta) atualizarRecal();
   if (t.dataset.rep) atualizarRepartir();
-  if (t.dataset.pp) lerPP();
+  if ('sep' in t.dataset) atualizarSeparacao();
 });
 document.addEventListener('change', (e) => {
   const t = e.target;

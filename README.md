@@ -27,7 +27,7 @@ lugar seguro. Quem esquece o PIN só recupera os dados pelo backup.
     e **Corrigir saldo** da Conta Corrente pelo banco.
   - Provisões de sonhos e investimentos ficam em Aportes; as demais (IPVA, IPTU, imprevistos, inclusive de Escolhas) em Pagamentos.
   - **Livre para gastar** = saldo da Conta Corrente. Gastos do dia a dia não precisam ser anotados; o envelope mostra,
-    só como referência, quanto do repartido do mês foi para cada Escolha e quanto ficou livre.
+    como referência, quanto há para cada Escolha e quanto está livre; o usuário pode ajustar esses valores.
   - **Histórico:** lista recebimentos, repartições, pagamentos, aplicações e provisões, cada um com Cancelar
     (cancelar uma repartição desfaz as transferências e a distribuição nas etiquetas).
   - Marcar ou desmarcar uma conta em Contas do mês não mexe em saldo.

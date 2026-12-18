@@ -639,5 +639,8 @@ export function separacaoCorrente(state, mes) {
     if (e.sistema === 'livre') { livre += v; continue; }
     if (v > 0 || e.valor > 0) itens.push({ id: e.id, nome: e.nome, repartido: Math.max(0, v), plano: e.valor || 0 });
   }
-  return { itens, livre: Math.max(0, livre), total: itens.reduce((t, i) => t + i.repartido, 0) + Math.max(0, livre) };
+  const somaItens = itens.reduce((t, i) => t + i.repartido, 0);
+  // Livre = o que está na Conta Corrente e não foi separado para nenhuma Escolha.
+  const saldo = saldosEnvelopes(state).corrente - provisionadoNoEnvelope(state, 'corrente', mes);
+  return { itens, livre: saldo - somaItens, saldo, total: somaItens + Math.max(0, livre) };
 }

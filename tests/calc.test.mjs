@@ -273,8 +273,12 @@ test('Basic: separação da Conta Corrente por Escolhas e Livre', () => {
     { id: 'liv', nome: 'Livre para gastar', tipo: 'escolha', ritmo: 'rotineira', valor: 0, sistema: 'livre' }
   ];
   s.orcamento = { '2026-12': { res: 60000, laz: 40000, via: 20000, liv: 150000 } };
+  s.lancamentos = [{ id: 't', tipo: 'transferencia', data: '2026-12-05', valor: 250000, de: 'recebimento', para: 'corrente' }];
   const x = C.separacaoCorrente(s, '2026-12');
   assert.deepEqual(x.itens.map((i) => i.id), ['res', 'laz']);
+  assert.equal(x.saldo, 250000);
   assert.equal(x.livre, 150000);
-  assert.equal(x.total, 250000);
+  // gastos do dia a dia (correção de saldo) reduzem o Livre
+  s.lancamentos.push({ id: 'g', tipo: 'saida', data: '2026-12-10', valor: 30000, etiquetaId: 'liv', envelope: 'corrente' });
+  assert.equal(C.separacaoCorrente(s, '2026-12').livre, 120000);
 });

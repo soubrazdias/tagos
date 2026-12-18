@@ -18,16 +18,20 @@ lugar seguro. Quem esquece o PIN só recupera os dados pelo backup.
 
 ## Modos Basic e Pro
 
-- **Basic (padrão):** Check Up Financeiro, primeiros passos (como recebe, contas do ano, quanto investir),
-  Etiquetas como plano mensal, **Repartir** (o app sugere quanto mandar para Aportes, Pagamentos e
-  Conta Corrente; a pessoa confirma o sugerido ou digita o que fez), provisões que crescem com o que foi
-  repartido, "Livre para gastar" no Início e panorama dos próximos 12 meses. Não é preciso anotar cada gasto.
+- **Basic (padrão):** separa o **planejado** do **realizado**.
+  - Planejado (aba Etiquetas): Entradas recorrentes (salário, pró-labore, aluguéis) e Saídas por tipo, com provisões.
+  - Realizado (botão +, sempre com confirmação): **Recebi** (valor cadastrado sugerido; sobe o saldo do Recebimento),
+    **Repartir** (sugestão editável do Recebimento para Aportes, Pagamentos e Conta Corrente), **Paguei** (desce o saldo
+    do envelope e sugere marcar a conta em Contas do mês), **Provisionar** (separa dinheiro de um envelope numa provisão)
+    e **Corrigir saldo** da Conta Corrente pelo banco.
+  - **Livre para gastar** = saldo da Conta Corrente − provisões da Conta Corrente. Gastos do dia a dia não precisam ser anotados.
+  - Marcar ou desmarcar uma conta em Contas do mês não mexe em saldo.
 - **Pro:** o app completo (orçamento mês a mês, lançamentos, conferência com o banco, Recalibragem).
   Na versão beta, ligar o Pro pede a senha de usuário avançado (Ajustes › Modo do app).
 
 Regras do Repartir: a sugestão completa o plano do mês na ordem Aportes → Pagamentos → Conta Corrente.
-Se entrar mais que o plano, o excedente vai para Aportes; se entrar menos, falta primeiro na Conta Corrente.
-Quem recebe várias vezes no mês junta no Recebimento e reparte num dia fixo.
+Se houver mais que o plano, o excedente vai para Aportes; se houver menos, falta primeiro na Conta Corrente.
+As provisões crescem com o que foi efetivamente repartido.
 
 ## O método no app
 

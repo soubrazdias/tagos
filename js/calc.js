@@ -461,6 +461,8 @@ export function situacaoContas(itens, mes, hojeStr) {
 // ---------- Modo Basic: plano mensal, Repartir e provisões ----------
 // Renda que a pessoa espera por mês: a dos Ajustes ou a do último Check Up.
 export function rendaPlanejada(state) {
+  const ents = (state.entradas || []).filter((e) => !e.arquivada);
+  if (ents.length) return ents.reduce((t, e) => t + (e.valor || 0), 0);
   if (state.config && state.config.rendaMensal > 0) return state.config.rendaMensal;
   const ck = state.checkups && state.checkups[state.checkups.length - 1];
   return ck ? ck.entradas || 0 : 0;
@@ -557,4 +559,40 @@ export function panorama(state, mesIni, n = 12) {
     meses[idx].itens.push({ id: et.id, nome: et.nome, tipo: et.tipo, valor: et.meta.valor, guardado, falta, porMes, pronta: falta === 0 });
   }
   return meses;
+}
+
+// ---------- Basic: o que acontece de verdade (saldos, entradas, pagamentos) ----------
+export function entradasAtivas(state) { return (state.entradas || []).filter((e) => !e.arquivada); }
+
+export function recebidoNoMes(state, entradaId, mes) {
+  let t = 0;
+  for (const l of state.lancamentos) if (l.tipo === 'entrada' && l.fonteId === entradaId && mesDe(l.data) === mes) t += l.valor;
+  return t;
+}
+
+const ehProvisao = (e) => provisionada(e) || (e.tipo === 'aporte' && e.meta && e.meta.valor > 0);
+
+// Dinheiro separado em provisões dentro de um envelope.
+export function provisionadoNoEnvelope(state, env, mes) {
+  let t = 0;
+  for (const e of state.etiquetas) {
+    if (e.arquivada || e.sistema || TIPOS[e.tipo].env !== env || !ehProvisao(e)) continue;
+    t += Math.max(0, disponivel(state, e.id, mes));
+  }
+  return t;
+}
+
+// Livre para gastar = saldo da Conta Corrente menos o que está provisionado nela.
+export function livreParaGastar(state, mes) {
+  return saldosEnvelopes(state).corrente - provisionadoNoEnvelope(state, 'corrente', mes);
+}
+
+// Contas do mês que saem de Pagamentos (sem as provisões): plano, pago e o que falta.
+export function contasAPagar(state, mes) {
+  return ORDEM.flatMap((t) => state.etiquetas.filter((e) => e.tipo === t && !e.arquivada && !e.sistema && TIPOS[t].env === 'pagamentos' && !ehProvisao(e)))
+    .map((e) => {
+      const plano = equivalenteMensal(e, mes);
+      const pago = gastoNoMes(state, e.id, mes);
+      return { id: e.id, nome: e.nome, tipo: e.tipo, plano, pago, falta: Math.max(0, plano - pago) };
+    });
 }

@@ -57,6 +57,7 @@ function render() {
     repartir: telaRepartir, panorama: telaPanorama, primeiros: telaPrimeiros
   };
   garantirContas();
+  garantirEntradas();
   const fn = telas[r.tela] || telaInicio;
   const semAbas = ['lancar', 'etiqueta', 'configurar', 'primeiros'].includes(r.tela) || (r.tela === 'checkup' && r.arg === 'novo');
   app.innerHTML = `<main class="tela" id="conteudo">${fn(r)}</main>${semAbas ? '' : abas(r.tela)}`;
@@ -70,7 +71,7 @@ function abas(atual) {
   const a = (id, rot, icone) => `<a href="#/${id}" class="aba ${atual === id ? 'ativa' : ''}" ${atual === id ? 'aria-current="page"' : ''}>${ic(icone)}<span>${rot}</span></a>`;
   return `<nav class="abas" aria-label="Navegação principal">
     ${a('inicio', 'Início', 'inicio')}${a('etiquetas', 'Etiquetas', 'etiquetas')}
-    <a href="#/lancar" class="aba-mais" aria-label="Novo lançamento"><span>${ic('mais', 26)}</span></a>
+    ${pro() ? `<a href="#/lancar" class="aba-mais" aria-label="Novo lançamento"><span>${ic('mais', 26)}</span></a>` : `<button class="aba-mais" data-acao="menu-mais" aria-label="Registrar o que aconteceu"><span>${ic('mais', 26)}</span></button>`}
     ${a('envelopes', 'Envelopes', 'envelopes')}${a('checkup', 'Check Up', 'checkup')}
   </nav>`;
 }
@@ -724,6 +725,14 @@ function salvarWizard() {
       s.etiquetas.unshift({ id: S.novoId('et'), nome: 'Investimentos', tipo: 'aporte', ritmo: 'rotineira', valor: Math.round(cap / 100) * 100 });
     }
     s.checkups.push(ck);
+    // As fontes de receita do Check Up alimentam as Entradas do plano.
+    s.entradas = s.entradas || [];
+    for (const fo of ck.fontes || []) {
+      if (!fo.nome || !(fo.valor > 0)) continue;
+      const e = s.entradas.find((x) => x.id === fo.id);
+      if (e) Object.assign(e, { nome: fo.nome, valor: fo.valor }); else s.entradas.push({ id: fo.id, nome: fo.nome, valor: fo.valor });
+    }
+    s.config.entradasIniciadas = true;
   });
   wiz = null;
   S.pedirPersistencia();
@@ -779,6 +788,7 @@ function atualizarRecal() {
 }
 
 // ---------- Modo Basic ----------
+// Planejado (aba Etiquetas) x realizado (Recebi, Repartir, Paguei, Provisionar, Corrigir saldo).
 const ENVS_REP = ['aportes', 'pagamentos', 'corrente'];
 const DESC_BASIC = {
   recebimento: 'Onde caem todas as entradas, até você repartir.',
@@ -788,6 +798,7 @@ const DESC_BASIC = {
 };
 const btnAjuda = `<button class="btn-icone" data-acao="ajuda" aria-label="Como o TAGOS funciona">${ic('ajuda')}</button>`;
 const mesCurto = (m) => { const [a, mm] = m.split('-').map(Number); return `${MESES[mm - 1].slice(0, 3)}/${String(a).slice(2)}`; };
+const nomeDoMes = (mes) => MESES[Number(mes.slice(5)) - 1];
 
 function dica(id, texto) {
   const s = S.obter();
@@ -795,11 +806,23 @@ function dica(id, texto) {
   return `<div class="alerta suave dica"><p>${texto}</p><button class="btn pequeno" data-acao="dica-ok" data-id="${id}">Entendi</button></div>`;
 }
 
-function textoRecebimento() {
+// Confirmação antes de qualquer registro: mostra o resumo e só grava no "Confirmar".
+let aConfirmar = null;
+function confirmar(titulo, corpo, botao, fn) {
+  aConfirmar = fn;
+  abrirFolha(`<h2>${titulo}</h2>${corpo}
+    <div class="grade2"><button class="btn" data-acao="fechar-folha">Cancelar</button><button class="btn primario" data-acao="confirmar-ok">${botao}</button></div>`);
+}
+
+// Entradas recorrentes: vêm das fontes do Check Up na primeira vez.
+function garantirEntradas() {
   const s = S.obter();
-  const renda = C.rendaPlanejada(s);
-  const dia = s.config.diaRecebe || 5;
-  return `${renda ? `Renda prevista: ${brl(renda)} por mês. ` : 'Renda prevista ainda não informada. '}${s.config.recebe === 'varias' ? `Recebe várias vezes no mês e reparte no dia ${dia}.` : `Recebe uma vez por mês, no dia ${dia}.`}`;
+  if (!s || (s.entradas && s.entradas.length) || s.config.entradasIniciadas) return;
+  const ck = s.checkups[s.checkups.length - 1];
+  if (!ck || !ck.fontes) return;
+  s.entradas = ck.fontes.filter((f) => f.nome && f.valor > 0).map((f) => ({ id: f.id, nome: f.nome, valor: f.valor }));
+  s.config.entradasIniciadas = true;
+  S.salvar();
 }
 
 function cartaoProvisoes(limite = 4) {
@@ -808,44 +831,53 @@ function cartaoProvisoes(limite = 4) {
   if (!pv.length) return '';
   return `<section class="cartao"><div class="linha-entre"><div class="rotulo">PROVISÕES</div><a class="link" href="#/panorama">próximos 12 meses</a></div>
     ${pv.slice(0, limite).map((p) => `<button class="prov-linha" data-acao="provisao" data-id="${p.id}">
-      <span class="linha-entre"><span>${h(p.nome)}${p.venc ? ` <span class="mini">· ${mesCurto(p.venc)}</span>` : ''}</span><span class="mini">${brl0(p.guardado)}${p.alvo ? ` de ${brl0(p.alvo)}` : ''}</span></span>
+      <span class="linha-entre"><span>${h(p.nome)} <span class="mini">· ${C.ENVELOPES[C.TIPOS[p.tipo].env].nome}${p.venc ? ` · ${mesCurto(p.venc)}` : ''}</span></span><span class="mini">${brl0(p.guardado)}${p.alvo ? ` de ${brl0(p.alvo)}` : ''}</span></span>
       ${p.alvo ? `<span class="progresso"><span style="width:${Math.round(p.progresso * 100)}%"></span></span>` : ''}</button>`).join('')}
     ${pv.length > limite ? `<a class="link" href="#/panorama">e mais ${pv.length - limite}</a>` : ''}
   </section>`;
 }
 
+function cartaoEntradas() {
+  const s = S.obter();
+  const mes = C.mesAtual();
+  const ents = C.entradasAtivas(s);
+  const linhas = ents.map((e) => {
+    const rec = C.recebidoNoMes(s, e.id, mes);
+    return `<div class="linha-acao"><span>${h(e.nome)}<span class="mini">${rec ? `recebido ${brl(rec)}${rec < e.valor ? ` de ${brl(e.valor)}` : ''}` : `a receber · ${brl(e.valor)}`}</span></span>
+      ${rec < e.valor ? `<button class="btn pequeno primario" data-acao="recebi" data-id="${e.id}">Recebi</button>` : `<span class="tag ok">RECEBIDA</span>`}</div>`;
+  }).join('');
+  return `<section class="cartao"><div class="linha-entre"><div class="rotulo">ENTRADAS DE ${nomeDoMes(mes).toUpperCase()}</div><a class="link" href="#/etiquetas">cadastrar</a></div>
+    ${linhas || '<p class="mini">Cadastre suas entradas (salário, pró-labore, aluguéis) na aba Etiquetas.</p>'}
+    <button class="link-btn" data-acao="recebi" data-id="">Registrar outra entrada</button></section>`;
+}
+
 function telaInicioBasic() {
   const s = S.obter();
   const mes = C.mesAtual();
-  const para = C.semNome(s);
+  const saldo = C.saldosEnvelopes(s);
+  const livre = C.livreParaGastar(s, mes);
+  const provCorr = C.provisionadoNoEnvelope(s, 'corrente', mes);
   const plano = C.planoMensal(s, mes);
-  const rep = C.repartidoNoMes(s, mes);
-  const nomeM = MESES[Number(mes.slice(5)) - 1];
   const exemplo = s.config.exemplo || s.config.nome === 'Exemplo';
-  const jaRepartiu = rep.aportes + rep.pagamentos + rep.corrente > 0;
-  const livre = jaRepartiu ? rep.corrente : plano.corrente;
-  const dia = s.config.diaRecebe || 5;
-  const linhaReceb = s.config.recebe === 'varias' ? `Junte o que receber no Recebimento e reparta no dia ${dia}.` : `Próximo recebimento: dia ${dia}.`;
-  const heroLivre = `<section class="cartao ${para > 0 ? '' : 'escuro'} livre">
-      <div class="rotulo">LIVRE PARA GASTAR EM ${nomeM.toUpperCase()}</div>
-      <div class="grande ${livre < 0 ? 'neg' : ''}">${brl(livre)}</div>
-      <p class="mini">${jaRepartiu ? 'Já está na Conta Corrente. Suas contas e provisões do mês estão cobertas: gaste sem culpa e sem anotar.' : 'Previsto pelo seu plano. Fica livre assim que você repartir o que receber.'}</p>
-      <p class="mini">${linhaReceb}</p></section>`;
   const ultimoBk = s.config.ultimoBackup ? (Date.now() - new Date(s.config.ultimoBackup)) / 864e5 : Infinity;
-  const precisaPP = s.checkups.length && !s.config.ppFeito && !exemplo;
   let alerta = '';
-  if (precisaPP) alerta = `<a class="alerta" href="#/primeiros"><strong>Termine os primeiros passos.</strong> Falta dizer como você recebe e quais contas não vêm todo mês.</a>`;
-  else if (plano.corrente < 0) alerta = `<a class="alerta perigo" href="#/etiquetas"><strong>Seu plano passa da renda em ${brl(-plano.corrente)}.</strong> Ajuste as etiquetas.</a>`;
+  if (s.checkups.length && !s.config.ppFeito && !exemplo) alerta = `<a class="alerta" href="#/primeiros"><strong>Termine os primeiros passos.</strong> Falta conferir suas entradas, as contas que não vêm todo mês e quanto investir.</a>`;
+  else if (plano.corrente < 0) alerta = `<a class="alerta perigo" href="#/etiquetas"><strong>Seu plano passa das entradas em ${brl(-plano.corrente)}.</strong> Ajuste as etiquetas.</a>`;
   else if (!exemplo && (s.reparticoes.length > 1 || s.lancamentos.length > 5) && ultimoBk > 30) alerta = `<a class="alerta" href="#/config"><strong>Faça um backup.</strong> Seus dados vivem só neste aparelho.</a>`;
   return `${topo(nomeMes(mes), { direita: `${btnAjuda}<a href="#/config" class="btn-icone" aria-label="Ajustes">${ic('config')}</a>` })}
     ${exemplo ? `<div class="alerta"><strong>Você está vendo dados de exemplo.</strong> Quando quiser usar com os seus números, saia do exemplo.<button class="btn primario largo" style="margin-top:10px" data-acao="sair-exemplo">Sair do exemplo e começar</button></div>` : ''}
-    ${dica('inicio', 'Bem-vindo ao TAGOS. Quando o dinheiro entrar, toque em Repartir: o app diz quanto mandar para cada envelope. O que ficar na Conta Corrente é seu para gastar sem culpa.')}
-    ${para > 0 ? `<a class="cartao escuro sem-nome" href="#/repartir"><div class="rotulo">PARA REPARTIR</div><div class="grande">${brl(para)}</div><div class="sub">Toque para repartir entre os envelopes.</div></a>` : ''}
-    ${s.etiquetas.length ? heroLivre : `<section class="cartao"><div class="rotulo">COMECE POR AQUI</div>
+    ${dica('inicio', 'O caminho do dinheiro: 1) quando ele cair, toque em Recebi; 2) toque em Repartir para mandar a cada envelope; 3) ao pagar uma conta, toque em Paguei. O que sobrar livre na Conta Corrente é seu para gastar sem culpa.')}
+    ${s.etiquetas.length ? `<section class="cartao escuro livre">
+      <div class="rotulo">LIVRE PARA GASTAR</div>
+      <div class="grande ${livre < 0 ? 'neg' : ''}">${brl(livre)}</div>
+      <div class="sub">Saldo da Conta Corrente (${brl(saldo.corrente)})${provCorr ? ` menos ${brl(provCorr)} provisionados nela` : ''}. Suas contas e provisões ficam em outros envelopes.</div>
+      <button class="link-claro" data-acao="corrigir">Corrigir pelo saldo do banco</button></section>`
+    : `<section class="cartao"><div class="rotulo">COMECE POR AQUI</div>
       <a class="linha-entre" href="#/checkup/novo"><span><strong>Check Up Financeiro</strong><br><span class="mini">Sua auto-avaliação: mostra para onde vai o dinheiro e já monta o seu plano.</span></span><span>›</span></a>
       <a class="linha-entre" href="#/etiquetas"><span><strong>Ou monte o plano à mão</strong><br><span class="mini">Direto nas etiquetas.</span></span><span>›</span></a></section>`}
+    ${saldo.recebimento > 0 ? `<a class="cartao recebimento-cartao" href="#/repartir"><div class="linha-entre"><div><div class="rotulo">NO RECEBIMENTO</div><div class="medio">${brl(saldo.recebimento)}</div></div><span class="btn primario pequeno">Repartir</span></div><div class="mini">Dinheiro que entrou e ainda não foi para os envelopes.</div></a>` : ''}
     ${alerta}
-    ${receitasRapidas()}
+    ${cartaoEntradas()}
     ${cartaoContas()}
     ${cartaoProvisoes()}
     ${cartaoRota()}`;
@@ -855,7 +887,11 @@ function telaEtiquetasBasic() {
   const s = S.obter();
   const mes = C.mesAtual();
   const p = C.planoMensal(s, mes);
-  const para = C.semNome(s);
+  const ents = C.entradasAtivas(s);
+  const grupoEntradas = `<section class="grupo">
+      <div class="grupo-cab cab-plano entrada"><span>Entradas <span class="mini">o que você recebe por mês · Recebimento</span></span><span class="num">${num(p.renda)}</span></div>
+      ${ents.map((e) => `<button class="linha-plano" data-acao="editar-entrada" data-id="${e.id}"><span class="nome">${h(e.nome)}<span class="mini">todo mês</span></span><span class="num">${num(e.valor)}</span></button>`).join('') || '<div class="vazio">Nenhuma entrada cadastrada ainda.</div>'}
+      <button class="nova-et" data-acao="editar-entrada" data-id="">+ Nova entrada</button></section>`;
   const grupos = C.ORDEM.map((tipo) => {
     const T = C.TIPOS[tipo];
     const ets = s.etiquetas.filter((e) => e.tipo === tipo && !e.arquivada && !e.sistema);
@@ -864,8 +900,8 @@ function telaEtiquetasBasic() {
       const nec = C.necessarioNoMes(s, e, mes);
       const disp = C.disponivel(s, e.id, mes);
       let sub = 'todo mês';
-      if (e.ritmo === 'programada' && e.meta && e.meta.valor) sub = `${brl0(e.meta.valor)} em ${mesCurto(C.vencimentoEfetivo(e.meta, mes))}${e.meta.anual ? ', todo ano' : ''} · guardado ${brl0(disp)}`;
-      else if (e.ritmo === 'eventual') sub = `imprevisto · guardado ${brl0(disp)}${e.meta && e.meta.valor ? ` de ${brl0(e.meta.valor)}` : ''}`;
+      if (e.ritmo === 'programada' && e.meta && e.meta.valor) sub = `provisão · ${brl0(e.meta.valor)} em ${mesCurto(C.vencimentoEfetivo(e.meta, mes))}${e.meta.anual ? ', todo ano' : ''} · guardado ${brl0(disp)}`;
+      else if (e.ritmo === 'eventual') sub = `provisão para imprevisto · guardado ${brl0(disp)}${e.meta && e.meta.valor ? ` de ${brl0(e.meta.valor)}` : ''}`;
       else if (e.tipo === 'aporte' && e.meta && e.meta.valor) sub = `meta ${brl0(e.meta.valor)} · guardado ${brl0(disp)}`;
       else if (e.tipo === 'divida' && e.saldoDevedor) sub = `todo mês · deve ${brl0(e.saldoDevedor)}`;
       return `<a class="linha-plano" href="#/etiqueta/${e.id}"><span class="nome">${h(e.nome)}<span class="mini">${sub}</span></span><span class="num">${num(nec)}</span></a>`;
@@ -876,51 +912,171 @@ function telaEtiquetasBasic() {
       <a class="nova-et" href="#/etiqueta/nova?tipo=${tipo}">+ Nova etiqueta</a></section>`;
   }).join('');
   return `${topo('Etiquetas', { direita: btnAjuda })}
-    ${dica('etiquetas', 'Aqui fica o seu plano: cada despesa, investimento e provisão com o valor do mês. Você monta uma vez e o app repete todo mês. Toque numa etiqueta para mudar.')}
+    ${dica('etiquetas', 'Esta aba é o PLANO: o que você espera receber (Entradas) e para onde cada real deve ir (Saídas). Nada aqui mexe em saldo. O que acontece de verdade você registra no botão +.')}
     <section class="cartao escuro">
-      <div class="rotulo">SEU PLANO PARA ${MESES[Number(mes.slice(5)) - 1].toUpperCase()}</div>
-      <div class="linha-entre"><span>Renda prevista <button class="link-claro" data-acao="editar-renda">alterar</button></span><span>${brl(p.renda)}</span></div>
+      <div class="rotulo">SEU PLANO PARA ${nomeDoMes(mes).toUpperCase()}</div>
+      <div class="linha-entre"><span>Entradas</span><span>${brl(p.renda)}</span></div>
       <div class="linha-entre"><span>Aportes</span><span>− ${brl(p.aportes)}</span></div>
       <div class="linha-entre"><span>Pagamentos</span><span>− ${brl(p.pagamentos)}</span></div>
-      <div class="linha-entre total"><span>Livre para gastar</span><span class="${p.corrente < 0 ? 'neg' : ''}">${brl(p.corrente)}</span></div>
+      <div class="linha-entre total"><span>Conta Corrente</span><span class="${p.corrente < 0 ? 'neg' : ''}">${brl(p.corrente)}</span></div>
       ${p.escolhas > 0 ? `<div class="mini">Inclui ${brl(p.escolhas)} das suas Escolhas.</div>` : ''}
     </section>
-    ${p.corrente < 0 ? `<p class="alerta perigo">O plano passa da renda em ${brl(-p.corrente)}. Diminua alguma etiqueta ou use a Recalibragem, na aba Check Up.</p>` : ''}
-    ${para > 0 ? `<a class="btn primario largo" href="#/repartir">Repartir ${brl(para)}</a>` : ''}
+    ${p.corrente < 0 ? `<p class="alerta perigo">O plano passa das entradas em ${brl(-p.corrente)}. Diminua alguma etiqueta ou use a Recalibragem, na aba Check Up.</p>` : ''}
     <p class="mini">Valores deste mês, na ordem pague-se primeiro. Provisões mostram a parcela do mês e quanto já foi guardado.</p>
+    ${grupoEntradas}
     ${grupos}
     <a class="btn fantasma largo" href="#/panorama">Ver os próximos 12 meses</a>`;
+}
+
+function folhaEntrada(id) {
+  const s = S.obter();
+  const e = id ? C.entradasAtivas(s).find((x) => x.id === id) : null;
+  abrirFolha(`<h2>${e ? 'Editar entrada' : 'Nova entrada'}</h2>
+    <p class="mini">Entradas que se repetem todo mês. Isto é plano: o saldo só muda quando você toca em Recebi.</p>
+    <form class="form" data-form="entrada" data-id="${e ? e.id : ''}">
+      <label>Nome<input name="nome" value="${h(e ? e.nome : '')}" maxlength="40" placeholder="Salário, pró-labore, aluguel" required ${e ? '' : 'data-autofoco'}></label>
+      <label>Valor por mês (líquido)<input name="valor" inputmode="decimal" value="${e ? num(e.valor) : ''}" placeholder="0,00"></label>
+      <button class="btn primario largo" type="submit">Salvar</button>
+      ${e ? `<button class="btn perigo-fantasma largo" type="button" data-acao="excluir-entrada" data-id="${e.id}">Excluir entrada</button>` : ''}
+    </form>`);
+}
+
+// Recebi: valor cadastrado sugerido, editável, e confirmação.
+function folhaRecebi(id) {
+  const s = S.obter();
+  const mes = C.mesAtual();
+  const e = id ? C.entradasAtivas(s).find((x) => x.id === id) : null;
+  if (id === undefined) {
+    const ents = C.entradasAtivas(s);
+    abrirFolha(`<h2>Recebi dinheiro</h2><p class="mini">Qual entrada caiu na conta?</p>
+      <div class="lista">${ents.map((x) => { const r = C.recebidoNoMes(s, x.id, mes); return `<button class="linha-acao botao" data-acao="recebi" data-id="${x.id}"><span>${h(x.nome)}<span class="mini">${r ? `já recebido ${brl(r)} este mês` : `previsto ${brl(x.valor)}`}</span></span><span>›</span></button>`; }).join('')}
+      <button class="linha-acao botao" data-acao="recebi" data-id=""><span>Outra entrada (avulsa)<span class="mini">um valor que não se repete</span></span><span>›</span></button></div>`);
+    return;
+  }
+  const sug = e ? Math.max(0, e.valor - C.recebidoNoMes(s, e.id, mes)) || e.valor : 0;
+  abrirFolha(`<h2>${e ? `Recebi: ${h(e.nome)}` : 'Recebi outra entrada'}</h2>
+    <form class="form" data-form="recebi" data-id="${e ? e.id : ''}">
+      ${e ? '' : '<label>Descrição<input name="descricao" maxlength="40" placeholder="ex.: venda, reembolso, bônus" data-autofoco></label>'}
+      <label>Valor que caiu na conta<input name="valor" inputmode="decimal" value="${sug ? num(sug) : ''}" placeholder="0,00" ${e ? 'data-autofoco' : ''}></label>
+      <label>Data<input name="data" type="date" value="${C.hoje()}"></label>
+      <p class="mini">O valor entra no envelope Recebimento. Depois é só Repartir.</p>
+      <button class="btn primario largo" type="submit">Continuar</button>
+    </form>`);
+}
+
+// Paguei: contas do mês (Pagamentos) e provisões com saldo guardado.
+function folhaPagar() {
+  const s = S.obter();
+  const mes = C.mesAtual();
+  const contas = C.contasAPagar(s, mes);
+  const prov = C.provisoes(s, mes).filter((p) => p.guardado > 0);
+  abrirFolha(`<h2>Paguei uma conta</h2>
+    <div class="rotulo">CONTAS DE ${nomeDoMes(mes).toUpperCase()} · PAGAMENTOS</div>
+    <div class="lista">${contas.map((c) => `<button class="linha-acao botao" data-acao="pagar" data-id="${c.id}"><span>${h(c.nome)}<span class="mini">${c.pago ? `pago ${brl(c.pago)} de ${brl(c.plano)}` : `previsto ${brl(c.plano)}`}</span></span><span>›</span></button>`).join('') || '<p class="mini">Nenhuma conta mensal no plano.</p>'}</div>
+    ${prov.length ? `<div class="rotulo">PROVISÕES</div><div class="lista">${prov.map((p) => `<button class="linha-acao botao" data-acao="pagar" data-id="${p.id}"><span>${h(p.nome)}<span class="mini">guardado ${brl(p.guardado)} · ${C.ENVELOPES[C.TIPOS[p.tipo].env].nome}</span></span><span>›</span></button>`).join('')}</div>` : ''}`);
+}
+
+function folhaPagarEtiqueta(id) {
+  const s = S.obter();
+  const mes = C.mesAtual();
+  const e = s.etiquetas.find((x) => x.id === id);
+  if (!e) return;
+  const prov = C.provisoes(s, mes).find((p) => p.id === id);
+  const conta = C.contasAPagar(s, mes).find((c) => c.id === id);
+  const sug = prov ? Math.max(0, prov.alvo ? Math.min(prov.guardado, prov.alvo) : prov.guardado) : conta ? conta.falta || conta.plano : 0;
+  const env = C.TIPOS[e.tipo].env;
+  abrirFolha(`<h2>Paguei: ${h(e.nome)}</h2>
+    <p class="mini">${prov ? `Provisão com ${brl(prov.guardado)} guardados.` : conta ? `Previsto ${brl(conta.plano)} no mês${conta.pago ? `, já pago ${brl(conta.pago)}` : ''}.` : ''}</p>
+    <form class="form" data-form="pagar" data-id="${e.id}">
+      <label>Valor pago<input name="valor" inputmode="decimal" value="${sug ? num(sug) : ''}" placeholder="0,00" data-autofoco></label>
+      <label>Data<input name="data" type="date" value="${C.hoje()}"></label>
+      <p class="mini">Sai do envelope ${C.ENVELOPES[env].nome}.</p>
+      <button class="btn primario largo" type="submit">Continuar</button>
+    </form>`);
+}
+
+// Conta da lista "Contas do mês" que corresponde à etiqueta paga (para sugerir a marcação).
+function contaCorrespondente(s, et, mes) {
+  const itens = (s.contas && s.contas.meses[mes]) || [];
+  const nome = et.nome.toLowerCase();
+  return itens.find((it) => !it.pago && (it.etiquetaId === et.id || (it.etiqueta || '').toLowerCase() === nome || it.nome.toLowerCase() === nome));
+}
+
+// Provisionar: separa parte do dinheiro de um envelope numa provisão.
+function folhaProvisionar() {
+  const s = S.obter();
+  const mes = C.mesAtual();
+  const pv = C.provisoes(s, mes);
+  if (!pv.length) { abrirFolha('<h2>Provisionar</h2><p>Você ainda não tem provisões. Crie uma na aba Etiquetas: escolha o ritmo "Conta com data" ou "Imprevisto". O tipo da etiqueta define o envelope: Aportes, Pagamentos ou Conta Corrente (Escolhas).</p><a class="btn primario largo" href="#/etiquetas">Ir para Etiquetas</a>'); return; }
+  const saldo = C.saldosEnvelopes(s);
+  const opcoes = ENVS_REP.map((env) => {
+    const doEnv = pv.filter((p) => C.TIPOS[p.tipo].env === env);
+    return doEnv.length ? `<optgroup label="${C.ENVELOPES[env].nome}">${doEnv.map((p) => `<option value="${p.id}">${h(p.nome)} · guardado ${brl0(p.guardado)}</option>`).join('')}</optgroup>` : '';
+  }).join('');
+  abrirFolha(`<h2>Provisionar</h2>
+    <p class="mini">Separe um valor que já está num envelope para uma provisão. O dinheiro não sai do envelope: só deixa de estar livre.</p>
+    <form class="form" data-form="provisionar">
+      <label>Provisão<select name="id">${opcoes}</select></label>
+      <label>Valor<input name="valor" inputmode="decimal" placeholder="0,00"></label>
+      <p class="mini">Livre hoje: Aportes ${brl(saldo.aportes - C.provisionadoNoEnvelope(s, 'aportes', mes))} · Pagamentos ${brl(saldo.pagamentos - C.provisionadoNoEnvelope(s, 'pagamentos', mes))} · Conta Corrente ${brl(C.livreParaGastar(s, mes))}</p>
+      <button class="btn primario largo" type="submit">Continuar</button>
+    </form>`);
+}
+
+// Corrigir o Livre para gastar pelo saldo real da Conta Corrente.
+function folhaCorrigir() {
+  const s = S.obter();
+  const mes = C.mesAtual();
+  const saldo = C.saldosEnvelopes(s).corrente;
+  const prov = C.provisionadoNoEnvelope(s, 'corrente', mes);
+  abrirFolha(`<h2>Corrigir pelo saldo do banco</h2>
+    <p class="mini">Você não precisa anotar cada gasto do dia a dia. De vez em quando, olhe o saldo da Conta Corrente no banco e informe aqui.</p>
+    <form class="form" data-form="corrigir">
+      <label>Saldo da Conta Corrente no banco hoje<input name="valor" inputmode="decimal" value="${num(saldo)}" data-autofoco></label>
+      <p class="mini">No app: ${brl(saldo)}${prov ? `, dos quais ${brl(prov)} estão provisionados` : ''}.</p>
+      <button class="btn primario largo" type="submit">Continuar</button>
+    </form>`);
+}
+
+function folhaMais() {
+  abrirFolha(`<h2>O que aconteceu?</h2>
+    <p class="mini">Registre aqui o que aconteceu de verdade. O planejado fica na aba Etiquetas.</p>
+    <div class="menu-mais">
+      <button class="btn largo" data-acao="recebi">Recebi dinheiro</button>
+      <a class="btn largo" href="#/repartir">Repartir entre os envelopes</a>
+      <button class="btn largo" data-acao="menu-pagar">Paguei uma conta</button>
+      <button class="btn largo" data-acao="menu-provisionar">Provisionar</button>
+      <button class="btn largo" data-acao="corrigir">Corrigir o saldo da Conta Corrente</button>
+    </div>`);
 }
 
 function telaRepartir() {
   const s = S.obter();
   const mes = C.mesAtual();
-  const total = C.semNome(s);
+  const total = Math.max(0, C.saldosEnvelopes(s).recebimento);
   const p = C.planoMensal(s, mes);
   const rep = C.repartidoNoMes(s, mes);
-  const nomeM = MESES[Number(mes.slice(5)) - 1];
-  const feito = rep.aportes + rep.pagamentos + rep.corrente > 0 ? `<section class="cartao"><div class="rotulo">JÁ REPARTIDO EM ${nomeM.toUpperCase()}</div>
+  const feito = rep.aportes + rep.pagamentos + rep.corrente > 0 ? `<section class="cartao"><div class="rotulo">JÁ REPARTIDO EM ${nomeDoMes(mes).toUpperCase()}</div>
       ${ENVS_REP.map((k) => `<div class="linha-entre"><span>${C.ENVELOPES[k].nome}</span><span>${brl(rep[k])} <span class="mini">de ${brl(Math.max(0, p[k]))}</span></span></div>`).join('')}</section>` : '';
   if (total <= 0) {
     return `${topo('Repartir', { voltar: '#/inicio' })}
-      <section class="cartao"><p><strong>Não há dinheiro esperando para ser repartido.</strong></p><p class="mini">Quando receber, registre a entrada e volte aqui.</p>
-      ${receitasRapidas()}<a class="btn primario largo" href="#/lancar?tipo=entrada">+ Registrar entrada</a></section>${feito}`;
+      <section class="cartao"><p><strong>O Recebimento está vazio.</strong></p><p class="mini">Quando o dinheiro cair na conta, toque em Recebi e volte aqui.</p>
+      <button class="btn primario largo" data-acao="recebi">Recebi dinheiro</button></section>${feito}`;
   }
   const sug = C.sugestaoRepartir(s, mes, total);
   const linha = (k) => `<label class="rep-linha ${k}"><span><strong>${C.ENVELOPES[k].nome}</strong><span class="mini">${s.bancos[k] ? h(s.bancos[k]) + ' · ' : ''}${DESC_BASIC[k]}</span><span class="mini">sugestão: ${brl(sug[k])}</span></span>
-      <input inputmode="decimal" name="${k}" data-rep="${k}" data-sug="${sug[k]}" value="${num(sug[k])}" aria-label="Valor para ${C.ENVELOPES[k].nome}"></label>`;
+      <input inputmode="decimal" name="${k}" data-rep="${k}" value="${num(sug[k])}" aria-label="Valor para ${C.ENVELOPES[k].nome}"></label>`;
   return `${topo('Repartir', { voltar: '#/inicio', direita: btnAjuda })}
-    ${dica('repartir', 'Repartir é dividir o dinheiro que entrou entre os envelopes. O app sugere os valores pelo seu plano. Faça as transferências no seu banco e confirme aqui, do jeito que fez.')}
-    <section class="cartao escuro"><div class="rotulo">PARA REPARTIR</div><div class="grande" data-rep-para="${total}">${brl(total)}</div>
-      <div class="sub">Está no Recebimento${s.bancos.recebimento ? ` (${h(s.bancos.recebimento)})` : ''}.</div></section>
+    ${dica('repartir', 'Repartir é mandar o dinheiro do Recebimento para os envelopes. Os valores já vêm sugeridos pelo seu plano. Faça as transferências no banco, ajuste aqui se fez diferente e toque em Repartir.')}
+    <section class="cartao escuro"><div class="rotulo">NO RECEBIMENTO</div><div class="grande" data-rep-para="${total}">${brl(total)}</div>
+      <div class="sub">${s.bancos.recebimento ? h(s.bancos.recebimento) : 'Dinheiro que entrou e ainda não tem destino.'}</div></section>
     <form class="cartao form" data-form="repartir">
-      <div class="rotulo">TRANSFERÊNCIAS SUGERIDAS</div>
-      <p class="mini">Na ordem pague-se primeiro. Se fizer diferente, mude os valores.</p>
+      <div class="rotulo">PARA ONDE VAI</div>
+      <p class="mini">Na ordem pague-se primeiro.</p>
       ${ENVS_REP.map(linha).join('')}
       <div class="linha-entre total"><span>Total</span><span data-rep-total></span></div>
       <p class="mini" data-rep-fica></p>
-      <button class="btn primario largo" type="button" data-acao="repartir-sugerido">Fiz o sugerido</button>
-      <button class="btn largo" type="submit">Confirmar os valores digitados</button>
+      <button class="btn primario largo" type="submit">Repartir</button>
     </form>
     ${feito}`;
 }
@@ -933,7 +1089,7 @@ function atualizarRepartir() {
   tot.textContent = brl(soma);
   const fica = $('[data-rep-fica]');
   fica.classList.toggle('neg', soma > para);
-  fica.textContent = soma > para ? `Passa ${brl(soma - para)} do que há para repartir.` : soma < para ? `Ficam ${brl(para - soma)} no Recebimento para repartir depois.` : 'Todo o dinheiro ganha um destino.';
+  fica.textContent = soma > para ? `Passa ${brl(soma - para)} do que há no Recebimento.` : soma < para ? `Ficam ${brl(para - soma)} no Recebimento para repartir depois.` : 'Todo o dinheiro ganha um destino.';
 }
 
 // Registra a repartição: transferências entre envelopes e o valor de cada etiqueta.
@@ -953,7 +1109,8 @@ function executarRepartir(vals) {
     st.reparticoes.push({ id: S.novoId('r'), data: C.hoje(), mes, aportes: vals.aportes || 0, pagamentos: vals.pagamentos || 0, corrente: vals.corrente || 0 });
   });
   ir('#/inicio');
-  toast(`Repartido. Livre para gastar: ${brl(C.repartidoNoMes(S.obter(), mes).corrente)}.`);
+  render();
+  toast('Repartido. Os saldos dos envelopes foram atualizados.');
 }
 
 // Etiqueta que recebe o que sobra de um envelope depois do plano.
@@ -982,25 +1139,33 @@ function telaEnvelopesBasic() {
   const mes = C.mesAtual();
   const p = C.planoMensal(s, mes);
   const rep = C.repartidoNoMes(s, mes);
-  const para = C.semNome(s);
-  const nomeM = MESES[Number(mes.slice(5)) - 1];
-  const cartoes = ENVS_REP.map((k) => {
+  const saldo = C.saldosEnvelopes(s);
+  const contas = C.contasAPagar(s, mes);
+  const cartao = (k, extra = '') => {
+    const prov = C.provisionadoNoEnvelope(s, k, mes);
     const alvo = Math.max(0, p[k]);
     return `<div class="env-cartao ${k}">
-      <div class="linha-entre"><div><div class="rotulo">${C.ENVELOPES[k].nome}</div><div class="mini">${h(s.bancos[k] || 'conta não definida')}</div></div><div class="medio">${brl(rep[k])}</div></div>
+      <div class="linha-entre"><div><div class="rotulo">${C.ENVELOPES[k].nome}</div><div class="mini">${h(s.bancos[k] || 'conta não definida')}</div></div><div class="medio">${brl(saldo[k])}</div></div>
+      <div class="mini">${DESC_BASIC[k]}</div>
+      ${prov ? `<div class="linha-entre mini"><span>Provisionado</span><span>${brl(prov)}</span></div><div class="linha-entre mini"><span>${k === 'corrente' ? 'Livre para gastar' : 'Livre'}</span><span>${brl(saldo[k] - prov)}</span></div>` : ''}
+      <div class="linha-entre mini"><span>Repartido em ${nomeDoMes(mes)}</span><span>${brl(rep[k])} de ${brl(alvo)}</span></div>
       <div class="progresso"><span style="width:${alvo > 0 ? Math.min(100, Math.round((rep[k] / alvo) * 100)) : 0}%"></span></div>
-      <div class="mini">${DESC_BASIC[k]} Plano do mês: ${brl(alvo)}.</div></div>`;
-  }).join('');
+      ${extra}</div>`;
+  };
+  const aPagar = contas.length ? `<div class="rotulo" style="margin-top:6px">A PAGAR EM ${nomeDoMes(mes).toUpperCase()}</div>
+    ${contas.map((c) => `<div class="linha-acao"><span>${h(c.nome)}<span class="mini">${c.falta ? `${c.pago ? `pago ${brl(c.pago)} · ` : ''}falta ${brl(c.falta)}` : `pago ${brl(c.pago)}`}</span></span>${c.falta ? `<button class="btn pequeno" data-acao="pagar" data-id="${c.id}">Paguei</button>` : '<span class="tag ok">PAGO</span>'}</div>`).join('')}` : '';
   return `${topo('Envelopes Digitais', { direita: `${btnAjuda}<a href="#/configurar" class="btn-icone" aria-label="Configurar envelopes">${ic('config')}</a>` })}
-    ${dica('envelopes', 'Cada envelope é uma conta ou caixinha no seu banco. Aqui você vê quanto já foi repartido para cada um neste mês. Toque na engrenagem para dizer quais são as suas contas.')}
-    <div class="env-cartao recebimento"><div class="linha-entre"><div><div class="rotulo">Recebimento</div><div class="mini">${h(s.bancos.recebimento || 'conta não definida')}</div></div><div class="medio">${brl(Math.max(0, para))}</div></div>
+    ${dica('envelopes', 'Aqui estão os saldos de verdade de cada envelope. Eles mudam quando você Recebe, Reparte, Paga, Provisiona ou corrige um saldo. Toque na engrenagem para dizer quais são as suas contas no banco.')}
+    <div class="env-cartao recebimento"><div class="linha-entre"><div><div class="rotulo">Recebimento</div><div class="mini">${h(s.bancos.recebimento || 'conta não definida')}</div></div><div class="medio">${brl(saldo.recebimento)}</div></div>
       <div class="mini">${DESC_BASIC.recebimento}</div>
-      ${para > 0 ? '<a class="btn primario largo" href="#/repartir">Repartir</a>' : ''}</div>
-    <div class="rotulo">REPARTIDO EM ${nomeM.toUpperCase()}</div>
-    ${cartoes}
-    ${cartaoContas(true)}
+      <div class="grade2"><button class="btn pequeno" data-acao="recebi">Recebi</button>${saldo.recebimento > 0 ? '<a class="btn primario pequeno" href="#/repartir">Repartir</a>' : '<span></span>'}</div></div>
+    ${cartao('aportes')}
+    ${cartao('pagamentos', aPagar)}
+    ${cartao('corrente', '<button class="btn pequeno" data-acao="corrigir">Corrigir pelo saldo do banco</button>')}
+    <button class="btn largo" data-acao="menu-provisionar">Provisionar</button>
     ${cartaoProvisoes(8)}
-    <a class="btn fantasma largo" href="#/lancamentos">Ver entradas e lançamentos</a>`;
+    ${cartaoContas(true)}
+    <a class="btn fantasma largo" href="#/lancamentos">Histórico do que aconteceu</a>`;
 }
 
 function telaPanorama() {
@@ -1013,9 +1178,8 @@ function telaPanorama() {
     const soma = m.itens.reduce((t, i) => t + i.valor, 0);
     if (!m.itens.length) return `<div class="pan-vazio"><span>${nomeMes(m.mes)}</span><span class="mini">só o plano de todo mês</span></div>`;
     return `<section class="cartao"><div class="linha-entre"><div class="rotulo">${nomeMes(m.mes).toUpperCase()}</div>${soma ? `<span class="mini">${brl0(soma)}</span>` : ''}</div>
-      ${m.itens.length ? m.itens.map((i) => `<button class="prov-linha" data-acao="provisao" data-id="${i.id}"><span class="linha-entre"><span>${h(i.nome)}</span><span class="tag ${i.pronta ? 'ok' : 'neutra'}">${i.pronta ? 'COBERTA' : 'GUARDANDO'}</span></span>
-        <span class="mini">${i.pronta ? `${brl0(i.guardado)} já guardados` : `guardado ${brl0(i.guardado)} de ${brl0(i.valor)} · cerca de ${brl0(i.porMes)} por mês até lá`}</span></button>`).join('')
-      : '<p class="mini">Nenhuma conta grande. Só o plano de todo mês.</p>'}</section>`;
+      ${m.itens.map((i) => `<button class="prov-linha" data-acao="provisao" data-id="${i.id}"><span class="linha-entre"><span>${h(i.nome)}</span><span class="tag ${i.pronta ? 'ok' : 'neutra'}">${i.pronta ? 'COBERTA' : 'GUARDANDO'}</span></span>
+        <span class="mini">${i.pronta ? `${brl0(i.guardado)} já guardados` : `guardado ${brl0(i.guardado)} de ${brl0(i.valor)} · cerca de ${brl0(i.porMes)} por mês até lá`}</span></button>`).join('')}</section>`;
   }).join('');
   return `${topo('Próximos 12 meses', { voltar: '#/etiquetas' })}
     <section class="cartao escuro"><p>Todo mês o seu plano manda <strong>${brl(p.pagamentos)}</strong> para Pagamentos e <strong>${brl(p.aportes)}</strong> para Aportes.</p>
@@ -1030,13 +1194,13 @@ const PROV_PADRAO = [['IPVA', 'fundamental'], ['IPTU', 'fundamental'], ['Seguro 
 
 function novoPP() {
   const s = S.obter();
+  garantirEntradas();
   const nomes = new Set(s.etiquetas.filter((e) => !e.arquivada).map((e) => e.nome.toLowerCase()));
   const inv = s.etiquetas.filter((e) => !e.arquivada && !e.sistema && e.tipo === 'aporte' && e.ritmo === 'rotineira').reduce((t, e) => t + (e.valor || 0), 0);
+  const ents = C.entradasAtivas(s);
   return {
     passo: 1,
-    renda: C.rendaPlanejada(s),
-    recebe: s.config.recebe || 'mensal',
-    dia: s.config.diaRecebe || 5,
+    entradas: ents.length ? ents.map((e) => ({ ...e })) : [{ id: S.novoId('f'), nome: 'Salário', valor: 0 }],
     provs: PROV_PADRAO.filter(([n]) => !nomes.has(n.toLowerCase())).map(([nome, tipo]) => ({ nome, tipo, valor: 0, mes: '', anual: true })),
     aporte: inv
   };
@@ -1045,19 +1209,16 @@ function novoPP() {
 function telaPrimeiros() {
   if (!pp) pp = novoPP();
   const s = S.obter();
-  const passos = ['Recebimento', 'Contas do ano', 'Investir', 'Seu plano'];
+  const passos = ['Entradas', 'Contas do ano', 'Investir', 'Seu plano'];
   const cab = `<div class="wiz-passos">${passos.map((x, i) => `<span class="${i + 1 === pp.passo ? 'atual' : i + 1 < pp.passo ? 'feito' : ''}">${i + 1}. ${x}</span>`).join('')}</div>`;
   const dinheiro = (path, v, extra = '') => `<input inputmode="decimal" data-pp="${path}" value="${v ? num(v) : ''}" placeholder="0,00" ${extra}>`;
+  const renda = pp.entradas.reduce((t, e) => t + (e.valor || 0), 0);
   let corpo = '';
   if (pp.passo === 1) {
-    corpo = `<p>Quanto você recebe por mês, já líquido? Some salário, pró-labore, aluguéis e outras rendas.</p>
-      <label>Renda por mês${dinheiro('renda', pp.renda)}</label>
-      <fieldset class="caixa"><legend>Como você recebe?</legend>
-        <label class="check"><input type="radio" name="recebe" data-pp="recebe" value="mensal" ${pp.recebe !== 'varias' ? 'checked' : ''}> Uma vez por mês (salário)</label>
-        <label class="check"><input type="radio" name="recebe" data-pp="recebe" value="varias" ${pp.recebe === 'varias' ? 'checked' : ''}> Várias vezes no mês (autônomo, comissões, serviços)</label>
-      </fieldset>
-      <label>Dia do mês para repartir<input type="number" inputmode="numeric" min="1" max="31" data-pp="dia" value="${pp.dia}"></label>
-      <p class="ajuda">Quem recebe salário reparte no dia em que o dinheiro cai. Quem recebe aos poucos junta tudo no Recebimento e, nesse dia, "paga o próprio salário" repartindo entre os envelopes.</p>`;
+    corpo = `<p>Confira as suas entradas de todo mês, já líquidas: salário, pró-labore, aluguéis, pensão. Não importa a data: você registra cada uma quando o dinheiro cair.</p>
+      ${pp.entradas.map((e, i) => `<div class="wiz-linha"><input data-pp="entradas.${i}.nome" value="${h(e.nome)}" aria-label="Nome da entrada" maxlength="40">${dinheiro(`entradas.${i}.valor`, e.valor, 'aria-label="Valor por mês"')}<button type="button" class="btn-icone" data-acao="pp-rem-ent" data-i="${i}" aria-label="Remover">×</button></div>`).join('')}
+      <button type="button" class="btn fantasma" data-acao="pp-add-ent">+ Outra entrada</button>
+      <p class="ajuda">Quem recebe aos poucos (autônomo, comissões) pode cadastrar uma entrada com a média do mês e registrar cada valor quando ele entrar.</p>`;
   } else if (pp.passo === 2) {
     const ja = s.etiquetas.filter((e) => !e.arquivada && !e.sistema && C.provisionada(e));
     corpo = `<p>Contas que não vêm todo mês. Informe o valor total e o mês em que vencem: o app guarda um pouco todo mês para elas.</p>
@@ -1067,27 +1228,25 @@ function telaPrimeiros() {
       <button type="button" class="btn fantasma" data-acao="pp-add">+ Outra conta</button>
       <p class="ajuda">Deixe sem valor o que você não tem. Dá para mudar tudo depois, em Etiquetas.</p>`;
   } else if (pp.passo === 3) {
-    const plano = C.planoMensal({ ...s, config: { ...s.config, rendaMensal: pp.renda } }, C.mesAtual());
+    const plano = C.planoMensal({ ...s, entradas: pp.entradas }, C.mesAtual());
     const despesas = plano.pagamentos + plano.escolhas;
-    const sobra = pp.renda - despesas;
-    const pctBtn = (x) => `<button type="button" class="chip" data-acao="pp-pct" data-v="${Math.round((pp.renda * x) / 10000) * 100}">${x}% · ${brl0(Math.round((pp.renda * x) / 10000) * 100)}</button>`;
+    const sobra = renda - despesas;
+    const pctBtn = (x) => `<button type="button" class="chip" data-acao="pp-pct" data-v="${Math.round((renda * x) / 10000) * 100}">${x}% · ${brl0(Math.round((renda * x) / 10000) * 100)}</button>`;
     corpo = `<p>Quanto você quer investir por mês? Pague-se primeiro: esse valor sai antes de tudo.</p>
-      <div class="cartao"><div class="linha-entre"><span>Renda</span><span>${brl(pp.renda)}</span></div>
+      <div class="cartao"><div class="linha-entre"><span>Entradas</span><span>${brl(renda)}</span></div>
         <div class="linha-entre"><span>Despesas do plano</span><span>− ${brl(despesas)}</span></div>
         <div class="linha-entre total"><span>Sobra</span><span class="${sobra < 0 ? 'neg' : ''}">${brl(sobra)}</span></div></div>
       <label>Investir por mês${dinheiro('aporte', pp.aporte)}</label>
-      ${pp.renda > 0 ? `<div class="chips">${pctBtn(10)}${pctBtn(20)}${pctBtn(30)}</div>` : ''}
+      ${renda > 0 ? `<div class="chips">${pctBtn(10)}${pctBtn(20)}${pctBtn(30)}</div>` : ''}
       <p class="ajuda">O que não for investido nem for despesa fica livre para gastar, sem culpa.</p>`;
   } else {
     const plano = C.planoMensal(s, C.mesAtual());
-    const para = C.semNome(s);
-    corpo = `<p><strong>Seu plano está pronto.</strong> ${s.config.recebe === 'varias' ? `Junte o que receber no Recebimento e, todo dia ${s.config.diaRecebe}, reparta assim:` : `Todo dia ${s.config.diaRecebe}, quando o dinheiro cair, reparta assim:`}</p>
+    corpo = `<p><strong>Seu plano está pronto.</strong> Quando o dinheiro cair, toque em Recebi. Depois, em Repartir, mande assim:</p>
       <section class="cartao escuro">
         <div class="linha-entre"><span>Aportes</span><span>${brl(plano.aportes)}</span></div>
         <div class="linha-entre"><span>Pagamentos</span><span>${brl(plano.pagamentos)}</span></div>
         <div class="linha-entre total"><span>Conta Corrente: livre para gastar</span><span class="${plano.corrente < 0 ? 'neg' : ''}">${brl(plano.corrente)}</span></div></section>
-      <p class="ajuda">Pagamentos já inclui a parcela das contas que não vêm todo mês. O que estiver na Conta Corrente é seu para gastar sem anotar.</p>
-      ${para > 0 ? `<a class="btn primario largo" href="#/repartir">Repartir ${brl(para)} agora</a>` : ''}
+      <p class="ajuda">Pagamentos já inclui a parcela das contas que não vêm todo mês. O que estiver livre na Conta Corrente é seu para gastar sem anotar.</p>
       <a class="btn largo" href="#/configurar">Dizer quais são as contas dos envelopes (opcional)</a>`;
   }
   return `${topo('Primeiros passos', { voltar: '#/inicio' })}${cab}
@@ -1102,10 +1261,8 @@ function lerPP() {
   for (const el of $$('[data-pp]')) {
     const k = el.dataset.pp;
     let v;
-    if (el.type === 'radio') { if (!el.checked) continue; v = el.value; }
-    else if (el.type === 'checkbox') v = el.checked;
+    if (el.type === 'checkbox') v = el.checked;
     else if (el.inputMode === 'decimal') v = C.paraCentavos(el.value);
-    else if (el.type === 'number') v = Math.max(1, Math.min(31, Number(el.value) || 1));
     else v = el.value;
     definirCaminho(pp, k, v);
   }
@@ -1113,9 +1270,8 @@ function lerPP() {
 
 function aplicarPP() {
   S.alterar((s) => {
-    s.config.rendaMensal = pp.renda;
-    s.config.recebe = pp.recebe;
-    s.config.diaRecebe = pp.dia;
+    s.entradas = pp.entradas.filter((e) => e.nome.trim() && e.valor > 0).map((e) => ({ id: e.id || S.novoId('f'), nome: e.nome.trim(), valor: e.valor }));
+    s.config.entradasIniciadas = true;
     s.config.ppFeito = true;
     for (const x of pp.provs) {
       if (!x.nome.trim() || !(x.valor > 0)) continue;
@@ -1130,27 +1286,15 @@ function aplicarPP() {
   });
 }
 
-function folhaRecebimento() {
-  const s = S.obter();
-  abrirFolha(`<h2>Seu recebimento</h2>
-    <form class="form" data-form="recebimento">
-      <label>Renda prevista por mês<input name="renda" inputmode="decimal" value="${num(C.rendaPlanejada(s))}" data-autofoco></label>
-      <fieldset class="caixa"><legend>Como você recebe?</legend>
-        <label class="check"><input type="radio" name="recebe" value="mensal" ${s.config.recebe !== 'varias' ? 'checked' : ''}> Uma vez por mês</label>
-        <label class="check"><input type="radio" name="recebe" value="varias" ${s.config.recebe === 'varias' ? 'checked' : ''}> Várias vezes no mês</label>
-      </fieldset>
-      <label>Dia do mês para repartir<input name="dia" type="number" inputmode="numeric" min="1" max="31" value="${s.config.diaRecebe || 5}"></label>
-      <button class="btn primario largo" type="submit">Salvar</button>
-    </form>`);
-}
-
 function folhaAjuda() {
   abrirFolha(`<h2>Como o TAGOS funciona</h2>
-    <p><strong>1. Check Up Financeiro.</strong> Sua auto-avaliação: mostra quanto entra, para onde vai e em que etapa da Rota do Investidor você está. Ele já monta as suas etiquetas.</p>
-    <p><strong>2. Etiquetas.</strong> O seu plano do mês: cada despesa, investimento e provisão com um valor. Você monta uma vez e ele se repete.</p>
-    <p><strong>3. Repartir.</strong> Quando o dinheiro entrar, o app sugere quanto mandar para cada Envelope Digital: Aportes, Pagamentos e Conta Corrente. Faça as transferências no banco e confirme.</p>
-    <p><strong>4. Livre para gastar.</strong> O que cai na Conta Corrente é seu. As contas do mês e as que não vêm todo mês (IPVA, IPTU, Natal) já estão cobertas. Não precisa anotar cada gasto.</p>
-    <p><strong>5. Contas do mês.</strong> Marque o que já pagou. Quando uma conta grande chegar, toque nela em Provisões e em "Paguei".</p>
+    <p><strong>Planejado x realizado.</strong> A aba Etiquetas é o plano: o que você espera receber e para onde cada real deve ir. Ela não mexe em saldo. O que acontece de verdade você registra no botão +, e sempre confirma antes de gravar.</p>
+    <p><strong>1. Check Up Financeiro.</strong> Sua auto-avaliação: mostra quanto entra, para onde vai e em que etapa da Rota do Investidor você está. Ele já monta o seu plano.</p>
+    <p><strong>2. Recebi.</strong> Quando o dinheiro cair, toque em Recebi. O valor cadastrado vem sugerido. O saldo do envelope Recebimento sobe.</p>
+    <p><strong>3. Repartir.</strong> O app sugere quanto mandar do Recebimento para Aportes, Pagamentos e Conta Corrente. Faça as transferências no banco, ajuste se fez diferente e confirme.</p>
+    <p><strong>4. Paguei.</strong> Ao pagar uma conta, registre o pagamento: o saldo do envelope desce. O app sugere marcar a conta na lista de Contas do mês.</p>
+    <p><strong>5. Provisões.</strong> Dinheiro separado para contas que não vêm todo mês (IPVA, IPTU, Natal, viagem). Elas crescem com o que você reparte e podem morar em Aportes, Pagamentos ou Conta Corrente.</p>
+    <p><strong>6. Livre para gastar.</strong> É o saldo da Conta Corrente menos as provisões dela. Gaste sem anotar e, de vez em quando, corrija pelo saldo do banco.</p>
     <button class="btn primario largo" data-acao="fechar-folha">Entendi</button>`);
 }
 
@@ -1166,11 +1310,7 @@ function telaConfig() {
     <div class="chips"><button class="chip ${pro() ? '' : 'ativo'}" data-acao="modo" data-modo="basic">Basic</button><button class="chip ${pro() ? 'ativo' : ''}" data-acao="modo" data-modo="pro">Pro</button></div>
     <p class="mini">${pro() ? 'Pro: orçamento mês a mês, lançamento de cada gasto, conferência com o banco e Recalibragem.' : 'Basic: monte o plano uma vez, reparta o que receber e gaste o resto sem culpa.'}</p>
   </section>
-  <section class="cartao"><div class="rotulo">SEU RECEBIMENTO</div>
-    <p class="mini">${textoRecebimento()}</p>
-    <button class="btn largo" data-acao="editar-renda">Alterar</button>
-    ${pro() ? '' : '<a class="btn fantasma largo" href="#/primeiros">Refazer os primeiros passos</a>'}
-  </section>
+  ${pro() ? '' : '<a class="btn fantasma largo" href="#/primeiros">Refazer os primeiros passos</a>'}
   <button class="btn fantasma largo" data-acao="ajuda">Como o TAGOS funciona</button>
   <section class="cartao"><div class="rotulo">PROTEÇÃO</div>
     ${S.temPin() ? `<p class="mini"><strong>PIN ligado.</strong> Seus dados estão cifrados neste aparelho. O app pede o PIN ao abrir e depois de 1 minuto fora dele.</p>
@@ -1229,7 +1369,7 @@ const acoes = {
   'fechar-folha': fecharFolha,
   'dica-ok'(el) { S.alterar((s) => { s.config.dicas = { ...(s.config.dicas || {}), [el.dataset.id]: true }; }); render(); },
   ajuda() { folhaAjuda(); },
-  'editar-renda'() { folhaRecebimento(); },
+  'confirmar-ok'() { const fn = aConfirmar; aConfirmar = null; if (fn) fn(); fecharFolha(); },
   modo(el) {
     const m = el.dataset.modo;
     if (m === 'pro' && !S.obter().config.proLiberado) {
@@ -1247,44 +1387,28 @@ const acoes = {
     toast(m === 'pro' ? 'Modo Pro ligado.' : 'Modo Basic ligado.');
   },
   'pro-senha'() { const f = $('form[data-form="pro-senha"]'); f.hidden = false; f.senha.focus(); },
-  'repartir-sugerido'() {
-    const vals = {};
-    for (const el of $$('[data-rep]')) vals[el.dataset.rep] = Number(el.dataset.sug);
-    executarRepartir(vals);
-  },
-  provisao(el) {
-    const s = S.obter();
-    const e = s.etiquetas.find((x) => x.id === el.dataset.id);
-    if (!e) return;
-    const disp = C.disponivel(s, e.id, C.mesAtual());
-    const alvo = e.meta && e.meta.valor ? e.meta.valor : 0;
-    abrirFolha(`<h2>${h(e.nome)}</h2>
-      <p class="mini">${C.TIPOS[e.tipo].nome} · guardado ${brl(disp)}${alvo ? ` de ${brl(alvo)}` : ''}</p>
-      <form class="form" data-form="paguei-provisao" data-id="${e.id}">
-        <label>Quanto você pagou?<input name="valor" inputmode="decimal" value="${num(Math.max(0, alvo ? Math.min(disp, alvo) : disp))}"></label>
-        <p class="mini">Sai do envelope ${C.ENVELOPES[C.TIPOS[e.tipo].env].nome}. O que sobrar continua guardado para a próxima vez.</p>
-        <button class="btn primario largo" type="submit">Paguei esta conta</button>
-        <a class="btn fantasma largo" href="#/etiqueta/${e.id}">Editar etiqueta</a>
-      </form>`);
+  'menu-mais'() { folhaMais(); },
+  'menu-pagar'() { folhaPagar(); },
+  'menu-provisionar'() { folhaProvisionar(); },
+  recebi(el) { folhaRecebi(el && el.dataset ? el.dataset.id : undefined); },
+  pagar(el) { folhaPagarEtiqueta(el.dataset.id); },
+  provisao(el) { folhaPagarEtiqueta(el.dataset.id); },
+  corrigir() { folhaCorrigir(); },
+  'editar-entrada'(el) { folhaEntrada(el.dataset.id); },
+  'excluir-entrada'(el) {
+    const e = C.entradasAtivas(S.obter()).find((x) => x.id === el.dataset.id);
+    confirmar('Excluir entrada?', `<p>"${h(e.nome)}" sai do plano. O que já foi recebido continua no histórico.</p>`, 'Excluir', () => {
+      S.alterar((s) => { s.entradas = s.entradas.filter((x) => x.id !== e.id); });
+      render(); toast('Entrada excluída.');
+    });
   },
   'pp-add'() { lerPP(); pp.provs.push({ nome: '', tipo: 'fundamental', valor: 0, mes: '', anual: true }); render(); },
   'pp-rem'(el) { lerPP(); pp.provs.splice(Number(el.dataset.i), 1); render(); },
+  'pp-add-ent'() { lerPP(); pp.entradas.push({ id: S.novoId('f'), nome: '', valor: 0 }); render(); },
+  'pp-rem-ent'(el) { lerPP(); pp.entradas.splice(Number(el.dataset.i), 1); render(); },
   'pp-voltar'() { lerPP(); pp.passo--; render(); },
   'pp-pct'(el) { const i = $('[data-pp="aporte"]'); if (i) i.value = num(Number(el.dataset.v)); lerPP(); },
   'pp-fim'() { pp = null; ir('#/inicio'); },
-  'metodos-dividas'() {
-    abrirFolha(`<h2>Como quitar as dívidas</h2>
-      <p>Primeiro, liste todas as dívidas com o saldo devedor, a taxa de juros e a parcela mínima. Pague o mínimo de todas para não piorar a situação. Todo dinheiro extra vai para uma dívida só, escolhida por um dos dois métodos abaixo.</p>
-      <h3>Método Avalanche</h3>
-      <p>Coloque o dinheiro extra na dívida com a <strong>maior taxa de juros</strong> (normalmente rotativo do cartão e cheque especial). Quando ela acabar, passe para a próxima taxa mais alta.</p>
-      <p class="mini">Vantagem: é o caminho que paga menos juros no total e termina mais rápido.</p>
-      <h3>Método Bola de Neve</h3>
-      <p>Coloque o dinheiro extra na dívida de <strong>menor saldo</strong>, sem olhar a taxa. Quando ela acabar, some a parcela que ficou livre ao extra e ataque a próxima menor. O valor cresce como uma bola de neve.</p>
-      <p class="mini">Vantagem: as primeiras vitórias chegam logo e ajudam a manter a motivação.</p>
-      <h3>Qual escolher?</h3>
-      <p>Se você se mantém firme no plano, a Avalanche economiza mais. Se precisa ver resultado rápido para não desistir, a Bola de Neve funciona melhor. Em qualquer caso, vale tentar renegociar e trocar dívida cara por uma mais barata.</p>
-      <button class="btn primario largo" data-acao="fechar-folha">Entendi</button>`);
-  },
   'conta-marcar'(el) {
     const mes = mesContas || C.mesAtual();
     let virouPaga = false, fatura = false;
@@ -1645,8 +1769,10 @@ const formularios = {
     let soma = 0;
     for (const k of ENVS_REP) { vals[k] = Math.max(0, C.paraCentavos(f[k].value)); soma += vals[k]; }
     if (!soma) { toast('Informe quanto foi para cada envelope.'); return; }
-    if (soma > C.semNome(S.obter())) { toast('O total passa do que há para repartir.'); return; }
-    executarRepartir(vals);
+    const total = C.saldosEnvelopes(S.obter()).recebimento;
+    if (soma > total) { toast('O total passa do que há no Recebimento.'); return; }
+    confirmar('Confirmar a repartição', `<p>Do Recebimento para:</p><div class="lista">${ENVS_REP.filter((k) => vals[k] > 0).map((k) => `<div class="linha-entre"><span>${C.ENVELOPES[k].nome}</span><strong>${brl(vals[k])}</strong></div>`).join('')}</div>
+      ${soma < total ? `<p class="mini">Ficam ${brl(total - soma)} no Recebimento.</p>` : ''}<p class="mini">Confirme só depois de fazer as transferências no banco.</p>`, 'Repartir', () => executarRepartir(vals));
   },
   async 'pro-senha'(f) {
     const dados = new TextEncoder().encode(f.senha.value.trim());
@@ -1655,20 +1781,84 @@ const formularios = {
     S.alterar((s) => { s.config.proLiberado = true; s.config.modo = 'pro'; });
     fecharFolha(); render(); toast('Modo Pro liberado e ligado.');
   },
-  recebimento(f) {
+  entrada(f) {
+    const nome = f.nome.value.trim();
+    const valor = C.paraCentavos(f.valor.value);
+    if (!nome) return;
     S.alterar((s) => {
-      s.config.rendaMensal = C.paraCentavos(f.renda.value);
-      s.config.recebe = f.recebe.value;
-      s.config.diaRecebe = Math.max(1, Math.min(31, Number(f.dia.value) || 1));
+      s.entradas = s.entradas || [];
+      s.config.entradasIniciadas = true;
+      const e = f.dataset.id && s.entradas.find((x) => x.id === f.dataset.id);
+      if (e) Object.assign(e, { nome, valor }); else s.entradas.push({ id: S.novoId('f'), nome, valor });
     });
-    fecharFolha(); render(); toast('Recebimento salvo.');
+    fecharFolha(); render(); toast('Entrada salva no plano.');
   },
-  'paguei-provisao'(f) {
+  recebi(f) {
     const v = C.paraCentavos(f.valor.value);
-    if (v <= 0) return;
-    const e = S.obter().etiquetas.find((x) => x.id === f.dataset.id);
-    S.alterar((s) => s.lancamentos.push({ id: S.novoId('l'), tipo: 'saida', data: C.hoje(), valor: v, etiquetaId: e.id, meio: 'pix', descricao: e.nome }));
-    fecharFolha(); render(); toast(`${e.nome}: pagamento de ${brl(v)} registrado.`);
+    if (v <= 0) { toast('Informe o valor recebido.'); return; }
+    const e = f.dataset.id && C.entradasAtivas(S.obter()).find((x) => x.id === f.dataset.id);
+    const nome = e ? e.nome : (f.descricao.value.trim() || 'Entrada avulsa');
+    const data = f.data.value || C.hoje();
+    confirmar('Confirmar recebimento', `<div class="lista"><div class="linha-entre"><span>${h(nome)}</span><strong>${brl(v)}</strong></div><div class="linha-entre mini"><span>Data</span><span>${dataCurta(data)}</span></div></div>
+      <p class="mini">O saldo do envelope Recebimento vai subir ${brl(v)}.</p>`, 'Confirmar', () => {
+      S.alterar((s) => s.lancamentos.push({ id: S.novoId('l'), tipo: 'entrada', data, valor: v, envelope: 'recebimento', descricao: nome, ...(e ? { fonteId: e.id } : {}) }));
+      render(); toast(`${nome}: ${brl(v)} no Recebimento. Agora é só Repartir.`);
+    });
+  },
+  pagar(f) {
+    const v = C.paraCentavos(f.valor.value);
+    if (v <= 0) { toast('Informe o valor pago.'); return; }
+    const s = S.obter();
+    const e = s.etiquetas.find((x) => x.id === f.dataset.id);
+    const data = f.data.value || C.hoje();
+    const mes = C.mesDe(data);
+    const env = C.TIPOS[e.tipo].env;
+    const conta = contaCorrespondente(s, e, mes);
+    confirmar('Confirmar pagamento', `<div class="lista"><div class="linha-entre"><span>${h(e.nome)}</span><strong>${brl(v)}</strong></div><div class="linha-entre mini"><span>Data</span><span>${dataCurta(data)}</span></div></div>
+      <p class="mini">O saldo do envelope ${C.ENVELOPES[env].nome} vai descer ${brl(v)}.</p>
+      ${conta ? `<label class="check"><input type="checkbox" id="marcar-conta" checked> Marcar "${h(conta.nome)}" como paga em Contas do mês</label>` : ''}`, 'Confirmar', () => {
+      const marcar = conta && $('#marcar-conta') && $('#marcar-conta').checked;
+      S.alterar((st) => {
+        st.lancamentos.push({ id: S.novoId('l'), tipo: 'saida', data, valor: v, etiquetaId: e.id, meio: 'pix', descricao: e.nome });
+        if (marcar) { const it = st.contas.meses[mes].find((x) => x.id === conta.id); if (it) { it.pago = true; it.pagoEm = data; } }
+      });
+      render(); toast(`${e.nome}: pagamento de ${brl(v)} registrado${marcar ? ' e conta marcada' : ''}.`);
+    });
+  },
+  provisionar(f) {
+    const v = C.paraCentavos(f.valor.value);
+    if (v <= 0) { toast('Informe o valor.'); return; }
+    const s = S.obter();
+    const e = s.etiquetas.find((x) => x.id === f.id.value);
+    const env = C.TIPOS[e.tipo].env;
+    const mes = C.mesAtual();
+    const livre = C.saldosEnvelopes(s)[env] - C.provisionadoNoEnvelope(s, env, mes);
+    confirmar('Confirmar provisão', `<div class="lista"><div class="linha-entre"><span>${h(e.nome)}</span><strong>+ ${brl(v)}</strong></div><div class="linha-entre mini"><span>Envelope</span><span>${C.ENVELOPES[env].nome}</span></div></div>
+      <p class="mini">O dinheiro continua no envelope, mas deixa de estar livre.${v > livre ? ` <strong>Atenção:</strong> o livre do envelope é ${brl(livre)}.` : ''}</p>`, 'Confirmar', () => {
+      S.alterar((st) => {
+        const o = (st.orcamento[mes] = st.orcamento[mes] || {});
+        const pad = etiquetaPadrao(st, env);
+        o[pad.id] = (o[pad.id] || 0) - v;
+        o[e.id] = (o[e.id] || 0) + v;
+      });
+      render(); toast(`${brl(v)} provisionados em ${e.nome}.`);
+    });
+  },
+  corrigir(f) {
+    const s = S.obter();
+    const banco = C.paraCentavos(f.valor.value);
+    const app = C.saldosEnvelopes(s).corrente;
+    const dif = banco - app;
+    if (dif === 0) { fecharFolha(); toast('O saldo já está certo.'); return; }
+    const prov = C.provisionadoNoEnvelope(s, 'corrente', C.mesAtual());
+    confirmar('Confirmar correção', `<div class="lista"><div class="linha-entre"><span>Saldo no app</span><span>${brl(app)}</span></div><div class="linha-entre"><span>Saldo no banco</span><strong>${brl(banco)}</strong></div></div>
+      <p class="mini">${dif < 0 ? `A diferença de ${brl(-dif)} entra como gastos do dia a dia.` : `A diferença de ${brl(dif)} entra como ajuste a mais.`} Livre para gastar fica ${brl(banco - prov)}.</p>`, 'Confirmar', () => {
+      S.alterar((st) => {
+        if (dif < 0) { const et = etiquetaPadrao(st, 'corrente'); st.lancamentos.push({ id: S.novoId('l'), tipo: 'saida', data: C.hoje(), valor: -dif, etiquetaId: et.id, envelope: 'corrente', meio: 'debito', descricao: 'Gastos do dia a dia (correção de saldo)' }); }
+        else st.lancamentos.push({ id: S.novoId('l'), tipo: 'entrada', data: C.hoje(), valor: dif, envelope: 'corrente', descricao: 'Ajuste de saldo (Conta Corrente)', origem: 'ajuste' });
+      });
+      render(); toast('Saldo da Conta Corrente corrigido.');
+    });
   },
   primeiros() {
     lerPP();

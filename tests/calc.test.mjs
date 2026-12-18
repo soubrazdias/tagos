@@ -212,3 +212,25 @@ test('Basic: provisões e panorama', () => {
   assert.equal(pan[3].itens[0].falta, 90000);
   assert.equal(pan[3].itens[0].porMes, 30000);
 });
+
+test('Basic: entradas, livre para gastar e contas a pagar', () => {
+  const s = base();
+  s.entradas = [{ id: 'sal', nome: 'Salário', valor: 800000 }, { id: 'alu', nome: 'Aluguel recebido', valor: 200000 }];
+  assert.equal(C.rendaPlanejada(s), 1000000);
+  s.etiquetas = [
+    { id: 'luz', nome: 'Luz', tipo: 'consumo', ritmo: 'rotineira', valor: 20000 },
+    { id: 'via', nome: 'Viagem', tipo: 'escolha', ritmo: 'programada', valor: 0, meta: { valor: 120000, mes: '2027-06', anual: false } }
+  ];
+  s.lancamentos = [
+    { id: 'a', tipo: 'entrada', data: '2026-12-05', valor: 800000, envelope: 'recebimento', fonteId: 'sal' },
+    { id: 'b', tipo: 'transferencia', data: '2026-12-05', valor: 300000, de: 'recebimento', para: 'corrente' },
+    { id: 'c', tipo: 'saida', data: '2026-12-10', valor: 15000, etiquetaId: 'luz' }
+  ];
+  s.orcamento = { '2026-12': { via: 50000, luz: 20000 } };
+  assert.equal(C.recebidoNoMes(s, 'sal', '2026-12'), 800000);
+  assert.equal(C.provisionadoNoEnvelope(s, 'corrente', '2026-12'), 50000);
+  assert.equal(C.livreParaGastar(s, '2026-12'), 250000);
+  const ap = C.contasAPagar(s, '2026-12');
+  assert.equal(ap.length, 1);
+  assert.equal(ap[0].falta, 5000);
+});

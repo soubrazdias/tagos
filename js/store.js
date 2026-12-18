@@ -15,6 +15,7 @@ export function estadoVazio() {
     orcamento: {},
     lancamentos: [],
     reparticoes: [],
+    entradas: [],
     checkups: [],
     conferencias: [],
     contas: { modelo: [], meses: {} }

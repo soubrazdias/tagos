@@ -83,7 +83,13 @@ export function paraCentavos(texto) {
 }
 
 // ---------- etiquetas e lançamentos ----------
-export function envelopeDaEtiqueta(et) { return et ? TIPOS[et.tipo].env : 'recebimento'; }
+// Envelope da etiqueta. Provisões de despesas (IPVA, IPTU, Eventuais, inclusive Escolhas) ficam em
+// Pagamentos; sonhos, metas e investimentos ficam em Aportes.
+export function envelopeDaEtiqueta(et) {
+  if (!et) return 'recebimento';
+  if (et.tipo !== 'aporte' && provisionada(et)) return 'pagamentos';
+  return TIPOS[et.tipo].env;
+}
 
 function mapaEtiquetas(state) {
   const m = {};
@@ -151,8 +157,11 @@ export function saldosEnvelopes(state) {
     if (l.tipo === 'entrada') {
       const env = l.envelope || (l.etiquetaId ? envelopeDaEtiqueta(ets[l.etiquetaId]) : 'recebimento');
       s[env] += l.valor;
+    } else if (l.tipo === 'aplicacao') {
+      s[l.envelope || 'aportes'] -= l.valor; // investido ou guardado fora da conta de Aportes
     } else if (l.tipo === 'saida') {
       if (l.meio === 'credito') continue; // cartão não é despesa: paga-se na fatura
+      if (l.envelope === 'fora') continue; // pago com dinheiro que já estava aplicado
       const env = l.envelope || envelopeDaEtiqueta(ets[l.etiquetaId]);
       s[env] -= l.valor;
     } else if (l.tipo === 'transferencia') {
@@ -478,7 +487,7 @@ export function planoMensal(state, mes) {
   const p = { aportes: 0, pagamentos: 0, escolhas: 0 };
   for (const e of state.etiquetas) {
     if (e.arquivada || e.sistema) continue;
-    const env = TIPOS[e.tipo].env;
+    const env = envelopeDaEtiqueta(e);
     const v = necessarioNoMes(state, e, mes);
     if (env === 'corrente') p.escolhas += v; else p[env] += v;
   }
@@ -517,7 +526,7 @@ export function sugestaoRepartir(state, mes, total) {
 // Cada etiqueta recebe o que falta para o mês, na ordem pague-se primeiro.
 // O que sobrar volta em `resto`, para o app pôr na etiqueta padrão do envelope.
 export function alocarRepartir(state, mes, env, valor) {
-  const ets = ORDEM.flatMap((t) => state.etiquetas.filter((e) => e.tipo === t && !e.arquivada && !e.sistema && TIPOS[t].env === env));
+  const ets = ORDEM.flatMap((t) => state.etiquetas.filter((e) => e.tipo === t && !e.arquivada && !e.sistema && envelopeDaEtiqueta(e) === env));
   const dado = {};
   let resto = valor;
   const sug = {};
@@ -576,8 +585,8 @@ const ehProvisao = (e) => provisionada(e) || (e.tipo === 'aporte' && e.meta && e
 export function provisionadoNoEnvelope(state, env, mes) {
   let t = 0;
   for (const e of state.etiquetas) {
-    if (e.arquivada || e.sistema || TIPOS[e.tipo].env !== env || !ehProvisao(e)) continue;
-    t += Math.max(0, disponivel(state, e.id, mes));
+    if (e.arquivada || e.sistema || envelopeDaEtiqueta(e) !== env || !ehProvisao(e)) continue;
+    t += Math.max(0, disponivel(state, e.id, mes) - aplicadoNaEtiqueta(state, e.id));
   }
   return t;
 }
@@ -589,10 +598,46 @@ export function livreParaGastar(state, mes) {
 
 // Contas do mês que saem de Pagamentos (sem as provisões): plano, pago e o que falta.
 export function contasAPagar(state, mes) {
-  return ORDEM.flatMap((t) => state.etiquetas.filter((e) => e.tipo === t && !e.arquivada && !e.sistema && TIPOS[t].env === 'pagamentos' && !ehProvisao(e)))
+  return ORDEM.flatMap((t) => state.etiquetas.filter((e) => e.tipo === t && !e.arquivada && !e.sistema && envelopeDaEtiqueta(e) === 'pagamentos' && !ehProvisao(e)))
     .map((e) => {
       const plano = equivalenteMensal(e, mes);
       const pago = gastoNoMes(state, e.id, mes);
       return { id: e.id, nome: e.nome, tipo: e.tipo, plano, pago, falta: Math.max(0, plano - pago) };
     });
+}
+
+// Dinheiro de uma etiqueta de Aportes que já saiu da conta (investido ou guardado no sonho).
+export function aplicadoNaEtiqueta(state, id) {
+  let t = 0;
+  for (const l of state.lancamentos) {
+    if (l.etiquetaId !== id) continue;
+    if (l.tipo === 'aplicacao') t += l.valor;
+    if (l.tipo === 'saida' && l.envelope === 'fora') t -= l.valor;
+  }
+  return Math.max(0, t);
+}
+
+// Etiquetas de Aportes: quanto foi destinado, quanto já saiu da conta e quanto ainda está nela.
+export function aportesNaConta(state, mes) {
+  return state.etiquetas.filter((e) => e.tipo === 'aporte' && !e.arquivada && !e.sistema)
+    .map((e) => {
+      const guardado = Math.max(0, disponivel(state, e.id, mes));
+      const aplicado = aplicadoNaEtiqueta(state, e.id);
+      return { id: e.id, nome: e.nome, meta: !!(e.meta && e.meta.valor > 0), alvo: e.meta && e.meta.valor > 0 ? e.meta.valor : 0, guardado, aplicado, naConta: Math.max(0, guardado - aplicado) };
+    });
+}
+
+// Opção A (Basic): como o repartido do mês na Conta Corrente ficou separado
+// entre as Escolhas do plano e o Livre. É só visual: não pede registrar gastos.
+export function separacaoCorrente(state, mes) {
+  const o = state.orcamento[mes] || {};
+  const itens = [];
+  let livre = 0;
+  for (const e of state.etiquetas) {
+    if (e.arquivada || envelopeDaEtiqueta(e) !== 'corrente' || ehProvisao(e)) continue;
+    const v = o[e.id] || 0;
+    if (e.sistema === 'livre') { livre += v; continue; }
+    if (v > 0 || e.valor > 0) itens.push({ id: e.id, nome: e.nome, repartido: Math.max(0, v), plano: e.valor || 0 });
+  }
+  return { itens, livre: Math.max(0, livre), total: itens.reduce((t, i) => t + i.repartido, 0) + Math.max(0, livre) };
 }

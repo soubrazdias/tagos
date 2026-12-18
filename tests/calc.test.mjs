@@ -228,9 +228,53 @@ test('Basic: entradas, livre para gastar e contas a pagar', () => {
   ];
   s.orcamento = { '2026-12': { via: 50000, luz: 20000 } };
   assert.equal(C.recebidoNoMes(s, 'sal', '2026-12'), 800000);
-  assert.equal(C.provisionadoNoEnvelope(s, 'corrente', '2026-12'), 50000);
-  assert.equal(C.livreParaGastar(s, '2026-12'), 250000);
+  // Provisão de Escolha (Viagem) mora em Pagamentos, não na Conta Corrente
+  assert.equal(C.envelopeDaEtiqueta(s.etiquetas[1]), 'pagamentos');
+  assert.equal(C.provisionadoNoEnvelope(s, 'corrente', '2026-12'), 0);
+  assert.equal(C.provisionadoNoEnvelope(s, 'pagamentos', '2026-12'), 50000);
+  assert.equal(C.livreParaGastar(s, '2026-12'), 300000);
   const ap = C.contasAPagar(s, '2026-12');
   assert.equal(ap.length, 1);
   assert.equal(ap[0].falta, 5000);
+});
+
+test('Basic: Investi/Guardei tiram do envelope Aportes sem zerar o guardado', () => {
+  const s = base();
+  s.etiquetas = [
+    { id: 'inv', nome: 'Investimentos', tipo: 'aporte', ritmo: 'rotineira', valor: 100000 },
+    { id: 'car', nome: 'Carro novo', tipo: 'aporte', ritmo: 'programada', valor: 0, meta: { valor: 600000, mes: '2027-12', anual: false } }
+  ];
+  assert.equal(C.envelopeDaEtiqueta(s.etiquetas[1]), 'aportes');
+  s.lancamentos = [
+    { id: 'a', tipo: 'entrada', data: '2026-12-05', valor: 300000, envelope: 'recebimento' },
+    { id: 'b', tipo: 'transferencia', data: '2026-12-05', valor: 300000, de: 'recebimento', para: 'aportes' },
+    { id: 'c', tipo: 'aplicacao', data: '2026-12-06', valor: 100000, envelope: 'aportes', etiquetaId: 'inv' },
+    { id: 'd', tipo: 'aplicacao', data: '2026-12-06', valor: 50000, envelope: 'aportes', etiquetaId: 'car' }
+  ];
+  s.orcamento = { '2026-12': { inv: 100000, car: 200000 } };
+  assert.equal(C.saldosEnvelopes(s).aportes, 150000);
+  const x = Object.fromEntries(C.aportesNaConta(s, '2026-12').map((a) => [a.id, a]));
+  assert.equal(x.car.guardado, 200000);
+  assert.equal(x.car.naConta, 150000);
+  assert.equal(x.inv.naConta, 0);
+  assert.equal(C.provisionadoNoEnvelope(s, 'aportes', '2026-12'), 150000);
+  // pagar o carro com o que já estava guardado fora não mexe no envelope
+  s.lancamentos.push({ id: 'e', tipo: 'saida', data: '2026-12-20', valor: 50000, etiquetaId: 'car', envelope: 'fora' });
+  assert.equal(C.saldosEnvelopes(s).aportes, 150000);
+  assert.equal(C.aplicadoNaEtiqueta(s, 'car'), 0);
+});
+
+test('Basic: separação da Conta Corrente por Escolhas e Livre', () => {
+  const s = base();
+  s.etiquetas = [
+    { id: 'res', nome: 'Restaurantes', tipo: 'escolha', ritmo: 'rotineira', valor: 60000 },
+    { id: 'laz', nome: 'Lazer', tipo: 'escolha', ritmo: 'rotineira', valor: 40000 },
+    { id: 'via', nome: 'Viagem', tipo: 'escolha', ritmo: 'programada', valor: 0, meta: { valor: 120000, mes: '2027-06', anual: false } },
+    { id: 'liv', nome: 'Livre para gastar', tipo: 'escolha', ritmo: 'rotineira', valor: 0, sistema: 'livre' }
+  ];
+  s.orcamento = { '2026-12': { res: 60000, laz: 40000, via: 20000, liv: 150000 } };
+  const x = C.separacaoCorrente(s, '2026-12');
+  assert.deepEqual(x.itens.map((i) => i.id), ['res', 'laz']);
+  assert.equal(x.livre, 150000);
+  assert.equal(x.total, 250000);
 });

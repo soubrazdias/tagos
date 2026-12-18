@@ -18,13 +18,18 @@ lugar seguro. Quem esquece o PIN só recupera os dados pelo backup.
 
 ## Modos Basic e Pro
 
-- **Basic (padrão):** separa o **planejado** do **realizado**.
+- **Basic (padrão):** separa o **planejado** do **realizado**. O Check Up monta o plano direto (sem etapa extra).
   - Planejado (aba Etiquetas): Entradas recorrentes (salário, pró-labore, aluguéis) e Saídas por tipo, com provisões.
   - Realizado (botão +, sempre com confirmação): **Recebi** (valor cadastrado sugerido; sobe o saldo do Recebimento),
     **Repartir** (sugestão editável do Recebimento para Aportes, Pagamentos e Conta Corrente), **Paguei** (desce o saldo
-    do envelope e sugere marcar a conta em Contas do mês), **Provisionar** (separa dinheiro de um envelope numa provisão)
+    do envelope e sugere marcar a conta em Contas do mês), **Investi / Guardei** (tira da conta de Aportes; sonhos e metas
+    continuam contando como guardados), **Provisionar** (separa dinheiro de um envelope numa provisão)
     e **Corrigir saldo** da Conta Corrente pelo banco.
-  - **Livre para gastar** = saldo da Conta Corrente − provisões da Conta Corrente. Gastos do dia a dia não precisam ser anotados.
+  - Provisões de sonhos e investimentos ficam em Aportes; as demais (IPVA, IPTU, imprevistos, inclusive de Escolhas) em Pagamentos.
+  - **Livre para gastar** = saldo da Conta Corrente. Gastos do dia a dia não precisam ser anotados; o envelope mostra,
+    só como referência, quanto do repartido do mês foi para cada Escolha e quanto ficou livre.
+  - **Histórico:** lista recebimentos, repartições, pagamentos, aplicações e provisões, cada um com Cancelar
+    (cancelar uma repartição desfaz as transferências e a distribuição nas etiquetas).
   - Marcar ou desmarcar uma conta em Contas do mês não mexe em saldo.
 - **Pro:** o app completo (orçamento mês a mês, lançamentos, conferência com o banco, Recalibragem).
   Na versão beta, ligar o Pro pede a senha de usuário avançado (Ajustes › Modo do app).

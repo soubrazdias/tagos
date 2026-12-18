@@ -844,11 +844,11 @@ function cartaoEntradas() {
   const linhas = ents.map((e) => {
     const rec = C.recebidoNoMes(s, e.id, mes);
     return `<div class="linha-acao"><span>${h(e.nome)}<span class="mini">${rec ? `recebido ${brl(rec)}${rec < e.valor ? ` de ${brl(e.valor)}` : ''}` : `a receber · ${brl(e.valor)}`}</span></span>
-      ${rec < e.valor ? `<button class="btn pequeno primario" data-acao="recebi" data-id="${e.id}">Recebi</button>` : `<span class="tag ok">RECEBIDA</span>`}</div>`;
+      ${rec < e.valor ? '<span class="tag neutra">A RECEBER</span>' : '<span class="tag ok">RECEBIDA</span>'}</div>`;
   }).join('');
   return `<section class="cartao"><div class="linha-entre"><div class="rotulo">ENTRADAS DE ${nomeDoMes(mes).toUpperCase()}</div><a class="link" href="#/etiquetas">cadastrar</a></div>
     ${linhas || '<p class="mini">Cadastre suas entradas (salário, pró-labore, aluguéis) na aba Etiquetas.</p>'}
-    <button class="link-btn" data-acao="recebi" data-id="">Registrar outra entrada</button></section>`;
+    <p class="mini">Quando o dinheiro cair, registre no botão + (Recebi dinheiro).</p></section>`;
 }
 
 function telaInicioBasic() {
@@ -866,7 +866,7 @@ function telaInicioBasic() {
   else if (!exemplo && (s.reparticoes.length > 1 || s.lancamentos.length > 5) && ultimoBk > 30) alerta = `<a class="alerta" href="#/config"><strong>Faça um backup.</strong> Seus dados vivem só neste aparelho.</a>`;
   return `${topo(nomeMes(mes), { direita: `${btnAjuda}<a href="#/config" class="btn-icone" aria-label="Ajustes">${ic('config')}</a>` })}
     ${exemplo ? `<div class="alerta"><strong>Você está vendo dados de exemplo.</strong> Quando quiser usar com os seus números, saia do exemplo.<button class="btn primario largo" style="margin-top:10px" data-acao="sair-exemplo">Sair do exemplo e começar</button></div>` : ''}
-    ${dica('inicio', 'O caminho do dinheiro: 1) quando ele cair, toque em Recebi; 2) toque em Repartir para mandar a cada envelope; 3) ao pagar uma conta, toque em Paguei. O que sobrar livre na Conta Corrente é seu para gastar sem culpa.')}
+    ${dica('inicio', 'O caminho do dinheiro, sempre pelo botão +: 1) quando ele cair, toque em Recebi dinheiro; 2) toque em Repartir para mandar a cada envelope; 3) ao pagar uma conta, toque em Paguei. O que sobrar livre na Conta Corrente é seu para gastar sem culpa.')}
     ${s.etiquetas.length ? `<section class="cartao escuro livre">
       <div class="rotulo">LIVRE PARA GASTAR</div>
       <div class="grande ${livre < 0 ? 'neg' : ''}">${brl(livre)}</div>
@@ -1060,8 +1060,8 @@ function telaRepartir() {
       ${ENVS_REP.map((k) => `<div class="linha-entre"><span>${C.ENVELOPES[k].nome}</span><span>${brl(rep[k])} <span class="mini">de ${brl(Math.max(0, p[k]))}</span></span></div>`).join('')}</section>` : '';
   if (total <= 0) {
     return `${topo('Repartir', { voltar: '#/inicio' })}
-      <section class="cartao"><p><strong>O Recebimento está vazio.</strong></p><p class="mini">Quando o dinheiro cair na conta, toque em Recebi e volte aqui.</p>
-      <button class="btn primario largo" data-acao="recebi">Recebi dinheiro</button></section>${feito}`;
+      <section class="cartao"><p><strong>O Recebimento está vazio.</strong></p><p class="mini">Quando o dinheiro cair na conta, registre no botão + (Recebi dinheiro) e volte aqui.</p>
+      </section>${feito}`;
   }
   const sug = C.sugestaoRepartir(s, mes, total);
   const linha = (k) => `<label class="rep-linha ${k}"><span><strong>${C.ENVELOPES[k].nome}</strong><span class="mini">${s.bancos[k] ? h(s.bancos[k]) + ' · ' : ''}${DESC_BASIC[k]}</span><span class="mini">sugestão: ${brl(sug[k])}</span></span>
@@ -1158,7 +1158,7 @@ function telaEnvelopesBasic() {
     ${dica('envelopes', 'Aqui estão os saldos de verdade de cada envelope. Eles mudam quando você Recebe, Reparte, Paga, Provisiona ou corrige um saldo. Toque na engrenagem para dizer quais são as suas contas no banco.')}
     <div class="env-cartao recebimento"><div class="linha-entre"><div><div class="rotulo">Recebimento</div><div class="mini">${h(s.bancos.recebimento || 'conta não definida')}</div></div><div class="medio">${brl(saldo.recebimento)}</div></div>
       <div class="mini">${DESC_BASIC.recebimento}</div>
-      <div class="grade2"><button class="btn pequeno" data-acao="recebi">Recebi</button>${saldo.recebimento > 0 ? '<a class="btn primario pequeno" href="#/repartir">Repartir</a>' : '<span></span>'}</div></div>
+      ${saldo.recebimento > 0 ? '<a class="btn primario pequeno" href="#/repartir">Repartir</a>' : ''}</div>
     ${cartao('aportes')}
     ${cartao('pagamentos', aPagar)}
     ${cartao('corrente', '<button class="btn pequeno" data-acao="corrigir">Corrigir pelo saldo do banco</button>')}
